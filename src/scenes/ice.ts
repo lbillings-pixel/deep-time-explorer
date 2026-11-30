@@ -358,7 +358,7 @@ export function ice(st: Stage): string {
     const depth = clamp((400 - y) / 400, 0, 0.3);
     return groundShadow(st, x, y, s * c, castCol) + path(body, rockDark(depth)) + path(face, rockLit(depth));
   };
-  const stand = (role: 'giant' | 'walker' | 'critter' | 'understory', key: string, x: number, y: number, s: number, chance: number) => {
+  const stand = (role: 'giant' | 'walker' | 'critter' | 'understory' | 'canopy' | 'shore', key: string, x: number, y: number, s: number, chance: number) => {
     const part = st.peek(role);
     const body = st.place(role, key, x, y, s, clamp((420 - y) / 500, 0, 0.3), { chance });
     if (!part || !body) return;
@@ -411,6 +411,90 @@ export function ice(st: Stage): string {
   things.push([462, rockG + boulder(wb + 96, wbTop + 5, 17)]);
   taken.push([wb + 108, 452, 150]);
 
+  // ---- room for parts recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged. Placed before the scattered boulders and plants, which then keep clear of them.
+  const spare = st.rng('spare');
+  type Box = [number, number, number, number];
+  const boxOf = (x: number, y: number, s: number, w: number, h: number, anchor: 'base' | 'center'): Box =>
+    anchor === 'base' ? [x - (w * s) / 2, y - h * s, x + (w * s) / 2, y] : [x - (w * s) / 2, y - (h * s) / 2, x + (w * s) / 2, y + (h * s) / 2];
+  // the whaleback in front, and the large boulder on the far bank (placed below, where it is)
+  const bigX = Math.max(bankR(440) + 110, 740);
+  const rocks: Box[] = [
+    [wb - 20, wbTop, wb + 240, 466],
+    [bigX - 40, 405, bigX + 40, 444],
+  ];
+  // A spare may stand in front of or behind another part, as long as the nearer hides no more than the farther one's
+  // lower half; two at about the same distance may not overlap.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  // The caption is drawn over the bottom left of the finished picture, which scene.ts may mirror (same seed, same choice).
+  const chip: Box = st.rng('mirror').chance(0.5) ? [W - 366, H - 30, W - 10, H - 9] : [10, H - 30, 366, H - 9];
+  const room = (b: Box) =>
+    !(b[0] < chip[2] && b[2] > chip[0] && b[1] < chip[3] && b[3] > chip[1]) &&
+    [...st.placed.map((pl) => boxOf(pl.x, pl.y, pl.s, pl.w, pl.h, pl.anchor)), ...rocks].every(
+      (o) => !(b[0] < o[2] + 6 && b[2] > o[0] - 6 && b[1] < o[3] && b[3] > o[1] && (Math.abs(o[3] - b[3]) < 12 || (b[3] > o[3] ? hidesHalf(b, o) : hidesHalf(o, b)))),
+    );
+  // gravel under the whole of a part: clear of the lake and of the stream
+  const dry = (x: number, y: number, half: number) =>
+    y > FY + Math.max(depthAt(x - half), depthAt(x), depthAt(x + half)) + 10 && (y < y0 - 4 || x + half < bankL(y) - 6 || x - half > bankR(y) + 6);
+  const extra = (role: 'walker' | 'canopy' | 'shore', find: (w: number) => { x: number; y: number; s: number; flip?: boolean } | undefined) => {
+    for (let i = 0, m = 0; i < 60 && m < 3 && st.waiting(role); i++) {
+      const def = PARTS[st.peek(role)!.id]!;
+      const at = find(def.w);
+      if (!at || at.x - (def.w * at.s) / 2 < 4 || at.x + (def.w * at.s) / 2 > W - 4 || !room(boxOf(at.x, at.y, at.s, def.w, def.h, def.anchor))) continue;
+      const before = st.placed.length;
+      if (role === 'shore') {
+        // stand() gives a part on land its shadow; one afloat needs none
+        const body = st.place('shore', `spare-shore-${m}`, at.x, at.y, at.s, clamp((420 - at.y) / 500, 0, 0.3), { flip: at.flip });
+        if (body) {
+          if (!def.afloat) taken.push([at.x, at.y, def.w * at.s * 0.6]);
+          things.push([at.y, (def.afloat ? '' : groundShadow(st, at.x, at.y, def.h * at.s * 0.7, castCol)) + body]);
+        }
+      } else stand(role, `spare-${role}-${m}`, at.x, at.y, at.s, 1);
+      if (st.placed.length > before) m++;
+    }
+  };
+  // Size with distance, as the walker slots have it.
+  const sizeAt = (y: number) => 0.0031 * (y - 236);
+  extra('walker', (w) => {
+    const y = spare.range(330, 440);
+    const s = sizeAt(y);
+    const x = spare.range(10, W - 10);
+    return dry(x, y, (w * s) / 2) ? { x, y, s } : undefined;
+  });
+  // afloat in the stream or the lake, or hauled out on a bank or the lake shore
+  extra('shore', (w) => {
+    const afloat = PARTS[st.peek('shore')!.id]!.afloat;
+    if (afloat && spare.chance(0.6)) {
+      const t = spare.range(0.2, 0.85);
+      const y = ry(t);
+      return { x: rcx(t) + spare.range(-0.25, 0.25) * rw(t), y, s: 0.003 * (y - 236) };
+    }
+    if (afloat) {
+      const x = lakeX + spare.range(-0.75, 0.75) * hw;
+      const y = FY + depthAt(x) * spare.range(0.45, 0.8);
+      return depthAt(x) > 14 ? { x, y, s: 0.003 * (y - 236) } : undefined;
+    }
+    if (spare.chance(0.4)) {
+      const x = lakeX + spare.range(-0.9, 0.9) * hw;
+      const y = FY + depthAt(x) + spare.range(10, 18);
+      const s = 0.0036 * (y - 236);
+      return dry(x, y, (w * s) / 2) ? { x, y, s } : undefined;
+    }
+    const y = spare.range(y0 + 20, 450);
+    const s = 0.0036 * (y - 236);
+    const right = spare.chance(0.5);
+    const x = right ? bankR(y) + (w * s) / 2 + 8 : bankL(y) - (w * s) / 2 - 8;
+    return dry(x, y, (w * s) / 2) ? { x, y, s, flip: right } : undefined;
+  });
+  // a tall tree at the sides, as the small ones are
+  extra('canopy', (w) => {
+    const x = spare.chance(0.5) ? spare.range(8, 130) : spare.range(690, 796);
+    const y = spare.range(320, 350);
+    const s = spare.range(0.24, 0.3);
+    return dry(x, y, (w * s) / 3) ? { x, y, s } : undefined;
+  });
+
   for (let i = 0; i < 26; i++) {
     const y = 318 + r() ** 1.3 * 150;
     const x = r.range(-10, W + 10);
@@ -439,5 +523,14 @@ export function ice(st: Stage): string {
   const wing = (s: number) => s * Math.min(1, 170 / (PARTS[st.peek('flyer')?.id ?? '']?.h ?? 170));
   out += st.place('flyer', 'fly1', 560 + r.range(-70, 70), 80 + r.range(-28, 28), wing(0.85), 0.05, { chance: 0.8, rot: r.range(-26, 6) });
   out += st.place('flyer', 'fly2', 700 + r.range(-50, 40), 122 + r.range(-14, 14), wing(0.45), 0.25, { chance: 0.5, rot: r.range(-20, 10) });
+  // flyers recorded nearby that the two slots could not take
+  for (let i = 0, m = 0; i < 60 && m < 3 && st.waiting('flyer'); i++) {
+    const def = PARTS[st.peek('flyer')!.id]!;
+    const x = spare.range(70, W - 70);
+    const y = spare.range(50, 140);
+    const s = wing(spare.range(0.42, 0.62));
+    if (!room(boxOf(x, y, s, def.w, def.h, 'center'))) continue;
+    out += st.place('flyer', `spare-fly-${m++}`, x, y, s, 0.2, { rot: spare.range(-20, 8) });
+  }
   return out;
 }

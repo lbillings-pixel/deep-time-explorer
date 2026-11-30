@@ -432,6 +432,126 @@ export function delta(st: Stage): string {
 
   // ---- trees and shrubs on the firmer ground toward the sides, thinning toward the sea
   const free = (x: number, y: number, gap: number) => taken.every(([tx, ty, rad]) => Math.abs(tx - x) > rad + gap || Math.abs(ty - y) > rad * 0.35 + gap * 0.3);
+
+  // ---- room for parts recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged. Placed before the trees and low plants, which then keep clear of them.
+  const spare = st.rng('spare');
+  const boxOf = (x: number, y: number, s: number, w: number, h: number, anchor: 'base' | 'center'): Box =>
+    anchor === 'base' ? [x - (w * s) / 2, y - h * s, x + (w * s) / 2, y] : [x - (w * s) / 2, y - (h * s) / 2, x + (w * s) / 2, y + (h * s) / 2];
+  type Box = [number, number, number, number];
+  // The caption is drawn over the bottom left of the finished picture, which scene.ts may mirror (same seed, same choice).
+  const chip: Box = st.rng('mirror').chance(0.5) ? [W - 366, H - 30, W - 10, H - 9] : [10, H - 30, 366, H - 9];
+  // nothing goes behind the caption or the dark plants drawn last in the near corners
+  const covered: Box[] = [chip, [-80, 420, 112, H + 20], [W - 112, 420, W + 80, H + 20]];
+  // A spare may stand in front of or behind another part, as long as the nearer hides no more than the farther one's
+  // lower half; two at about the same distance may not overlap. Small things, which would look stacked, overlap nothing.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const meets = (b: Box, o: Box) => b[0] < o[2] + 6 && b[2] > o[0] - 6 && b[1] < o[3] && b[3] > o[1];
+  const room = (b: Box, small = false) =>
+    !covered.some((o) => meets(b, o)) &&
+    !st.placed.some((pl) => {
+      const o = boxOf(pl.x, pl.y, pl.s, pl.w, pl.h, pl.anchor);
+      return meets(b, o) && (small || Math.abs(o[3] - b[3]) < 12 || (b[3] > o[3] ? hidesHalf(b, o) : hidesHalf(o, b)));
+    });
+  // ground at least `min` from the water where a part stands, dry at both ends, and on the plain behind the rise
+  const firm = (x: number, y: number, half: number, min: number) =>
+    q(x, y) > min && Math.min(q(x - half, y), q(x + half, y)) > lv + 0.1 && y < Math.min(riseY(x - half), riseY(x), riseY(x + half)) - 6;
+  type Spot = { x: number; y: number; s: number; depth: number; flip?: boolean; rot?: number };
+  const extra = (role: Role, find: (w: number) => Spot | undefined, shadow = true, after?: (at: Spot, w: number) => void) => {
+    for (let i = 0, m = 0; i < 60 && m < 3 && st.waiting(role); i++) {
+      const def = PARTS[st.peek(role)!.id]!;
+      const at = find(def.w);
+      if (!at || at.x - (def.w * at.s) / 2 < 4 || at.x + (def.w * at.s) / 2 > W - 4 || !room(boxOf(at.x, at.y, at.s, def.w, def.h, def.anchor), role === 'critter' || role === 'crawler' || role === 'floor')) continue;
+      if (!put(role, `spare-${role}-${m}`, at.x, at.y, at.s, at.depth, { flip: at.flip, rot: at.rot }, shadow)) continue;
+      taken.push([at.x, at.y, def.w * at.s * 0.6]);
+      after?.(at, def.w);
+      m++;
+    }
+  };
+  const anyX = (half: number) => spare.range(half + 6, W - half - 6);
+  extra('giant', (w) => {
+    const y = spare.range(300, 362);
+    const s = 0.75 * tree(y);
+    const x = anyX((w * s) / 2);
+    return firm(x, y, (w * s) / 2, BELT) ? { x, y, s, depth: hazeAt(y) * 0.6 } : undefined;
+  });
+  extra('walker', (w) => {
+    const y = spare.range(300, 406);
+    const s = 0.75 * tree(y);
+    const x = anyX((w * s) / 2);
+    return firm(x, y, (w * s) / 2, BELT) ? { x, y, s, depth: hazeAt(y) * 0.8 } : undefined;
+  });
+  // at a channel's edge, or afloat in it
+  const reachAt = (y: number) => atY(mains[Math.floor(spare() * mains.length)]!, y);
+  extra('shore', (w) => {
+    const y = spare.range(345, 452);
+    const pt = reachAt(y);
+    if (Math.abs(pt.y - y) > 6) return undefined;
+    const s = 0.6 * tree(pt.y);
+    const afloat = PARTS[st.peek('shore')!.id]!.afloat;
+    if (afloat) {
+      const x = pt.x + spare.range(-0.25, 0.25) * A * k(pt.y) * pt.w * lv;
+      return q(x, pt.y) < lv * 0.8 && pt.y < riseY(x) - 6 ? { x, y: pt.y + 1, s, depth: hazeAt(pt.y) * 0.8 } : undefined;
+    }
+    const dir = spare.chance(0.5) ? 1 : -1;
+    const x = bank(pt, dir) + dir * ((w * s) / 2 + 4);
+    return firm(x, pt.y + 2, (w * s) / 2.4, lv + 0.15) ? { x, y: pt.y + 2, s, depth: hazeAt(pt.y) * 0.8, flip: dir > 0 } : undefined;
+  });
+  extra(
+    'trace',
+    (w) => {
+      const y = spare.range(400, 472);
+      const s = 0.95 * tree(y);
+      const x = anyX((w * s) / 2);
+      return firm(x, y, (w * s) * 0.4, lv + 0.35) ? { x, y, s, depth: 0, rot: spare.range(-10, 6) } : undefined;
+    },
+    false,
+  );
+  // small animals on the rise, or on the flats near the viewer
+  extra('critter', (w) => {
+    if (spare.chance(0.5)) {
+      const x = spare.range(24, 330);
+      const y = riseY(x) + spare.range(10, 70);
+      return y < 490 ? { x, y, s: 1, depth: 0 } : undefined;
+    }
+    const y = spare.range(396, 474);
+    const s = 0.85 * tree(y);
+    const x = anyX((w * s) / 2);
+    return firm(x, y, w * s * 0.45, lv + 0.3) ? { x, y, s, depth: 0 } : undefined;
+  });
+  extra('crawler', (w) => {
+    const y = spare.range(364, 474);
+    const s = 0.85 * tree(y);
+    const x = anyX((w * s) / 2);
+    return firm(x, y, w * s * 0.4, lv + 0.15) ? { x, y, s, depth: 0 } : undefined;
+  });
+  // shells and burrows on the bare mud and damp sand near the water, toward the viewer
+  extra(
+    'floor',
+    (w) => {
+      const y = spare.range(340, 478);
+      const s = 0.9 * tree(y);
+      const x = anyX((w * s) / 2);
+      return q(x, y) < BELT + 3 && firm(x, y, (w * s) / 2, lv + 0.05) ? { x, y, s, depth: hazeAt(y) * 0.8 } : undefined;
+    },
+    false,
+  );
+  // an oyster bank at a channel's edge, half in the water
+  extra(
+    'mound',
+    (w) => {
+      const y = spare.range(360, 456);
+      const pt = reachAt(y);
+      if (Math.abs(pt.y - y) > 6) return undefined;
+      const s = 0.7 * tree(pt.y);
+      const dir = spare.chance(0.5) ? 1 : -1;
+      const x = bank(pt, dir) - dir * w * s * 0.15;
+      return pt.y < Math.min(riseY(x - (w * s) / 2), riseY(x + (w * s) / 2)) - 6 && q(x + dir * w * s * 0.5, pt.y) > lv ? { x, y: pt.y + 1, s, depth: hazeAt(pt.y) * 0.8 } : undefined;
+    },
+    false,
+    (at, w) => items.push({ y: at.y + 0.1, g: line(`M${n(at.x - w * at.s * 0.6)},${n(at.y + 1.5)}h${n(w * at.s * 0.45)}M${n(at.x + w * at.s * 0.1)},${n(at.y + 2.5)}h${n(w * at.s * 0.5)}`, '#ffffff', 1.1, 'opacity=".6"') }),
+  );
   const woods: [number, number][] = [];
   const treeCount = { wet: 16, neutral: 13, dry: 6, cold: 8 }[p.climate];
   for (let i = 0; i < 90 && woods.length < treeCount; i++) {
@@ -472,6 +592,15 @@ export function delta(st: Stage): string {
   // ---- in the air, and dark plants framing the view
   out += st.place('flyer', 'fly2', 150 + r.range(0, 120), 120 + r.range(-25, 25), 0.42, 0.3, { chance: 0.6, rot: r.range(-25, 10) });
   out += st.place('flyer', 'fly1', (L.sunX < 410 ? 560 : 250) + r.range(-50, 50), 80 + r.range(-15, 15), 0.68, 0, { chance: 0.9, rot: r.range(-28, -8), flip: false });
+  // flyers recorded nearby that the two slots could not take
+  for (let i = 0, m = 0; i < 60 && m < 3 && st.waiting('flyer'); i++) {
+    const def = PARTS[st.peek('flyer')!.id]!;
+    const x = spare.range(70, W - 70);
+    const y = spare.range(60, 150);
+    const s = spare.range(0.42, 0.62);
+    if (!room(boxOf(x, y, s, def.w, def.h, 'center'))) continue;
+    out += st.place('flyer', `spare-fly-${m++}`, x, y, s, 0.2, { rot: spare.range(-22, 8) });
+  }
   out += st.place('ground', 'fg1', 24, H + 12, 1.9, 0, { dark: 0.4 });
   out += st.place('ground', 'fg2', W - 22, H + 14, 1.8, 0, { dark: 0.4 });
   return out;

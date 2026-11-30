@@ -348,6 +348,36 @@ export function shoreline(st: Stage): string {
     if (x > W - 12) continue;
     plants += st.place('understory', `shrub${i}`, x, crestY(x) + 2, sAt(footY(x)) * r.range(0.8, 0.95), hazeAt(x) + 0.05, { chance: 0.85 });
   }
+  // ---- room for parts recorded near the place that the slots could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged.
+  const spare = st.rng('spare');
+  type Box = [number, number, number, number];
+  const boxOf = (x: number, y: number, s: number, w: number, h: number, anchor: 'base' | 'center'): Box =>
+    anchor === 'base' ? [x - (w * s) / 2, y - h * s, x + (w * s) / 2, y] : [x - (w * s) / 2, y - (h * s) / 2, x + (w * s) / 2, y + (h * s) / 2];
+  // the rocks in the near corner, drawn below
+  const rocks: Box = [655, 425, 845, 510];
+  // The caption is drawn over the bottom left of the finished picture, which scene.ts may mirror (same seed, same choice).
+  const chip: Box = st.rng('mirror').chance(0.5) ? [W - 366, H - 30, W - 10, H - 9] : [10, H - 30, 366, H - 9];
+
+  // A spare may stand in front of or behind another part, as long as the nearer hides no more than the farther one's
+  // lower half; two at about the same distance may not overlap. An animal in the water overlaps no mound, or it would
+  // seem to stand on it.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const room = (b: Box, wet = false) =>
+    !(b[0] < chip[2] && b[2] > chip[0] && b[1] < chip[3] && b[3] > chip[1]) &&
+    [...st.placed.map((pl): [Box, boolean] => [boxOf(pl.x, pl.y, pl.s, pl.w, pl.h, pl.anchor), wet && pl.role === 'mound']), [rocks, false] as [Box, boolean]].every(
+      ([o, strict]) => !(b[0] < o[2] + 6 && b[2] > o[0] - 6 && b[1] < o[3] && b[3] > o[1] && (strict || Math.abs(o[3] - b[3]) < 12 || (b[3] > o[3] ? hidesHalf(b, o) : hidesHalf(o, b)))),
+    );
+  // shrubs that the slots above could not take: on the crest, or at the foot of the ridge
+  for (let i = 0, m = 0; i < 60 && m < 3 && st.waiting('understory'); i++) {
+    const def = PARTS[st.peek('understory')!.id]!;
+    const x = spare.range(VX + 40, W - 14);
+    const y = spare.chance(0.5) ? crestY(x) + 2 : footY(x) + spare.range(2, 10) * sAt(footY(x));
+    const s = sAt(footY(x)) * spare.range(0.8, 0.95);
+    if (!room(boxOf(x, y, s, def.w, def.h, 'base'))) continue;
+    plants += st.place('understory', `spare-shrub-${m++}`, x, y, s, hazeAt(x) + 0.05);
+  }
   const tufts = { wet: 13, neutral: 10, dry: 5, cold: 6 }[p.climate];
   for (let i = 0; i < tufts; i++) {
     const x = W - 14 - (i / tufts) * (W - VX - 110) + r.range(-10, 10);
@@ -403,6 +433,43 @@ export function shoreline(st: Stage): string {
   put('walker', 'walker', lerp(sl(wy), Math.min(footX(wy), W), 0.5) + r.range(-25, 25), wy, sAt(wy) * 0.75, 0.05, { chance: 0.65 });
   put('critter', 'critter', 640 + r.range(-30, 30), 444, 0.95, 0, { chance: 0.55 });
 
+  // ---- spare room on the beach for animals and tracks recorded nearby
+  type Spot = { x: number; y: number; s: number; depth: number; rot?: number };
+  const extra = (role: Role, find: (w: number) => Spot | undefined, shadow = true) => {
+    for (let i = 0, m = 0; i < 60 && m < 3 && st.waiting(role); i++) {
+      const def = PARTS[st.peek(role)!.id]!;
+      const at = find(def.w);
+      if (!at || at.x - (def.w * at.s) / 2 < 4 || at.x + (def.w * at.s) / 2 > W - 4 || !room(boxOf(at.x, at.y, at.s, def.w, def.h, def.anchor), role === 'shore')) continue;
+      if (put(role, `spare-${role}-${m}`, at.x, at.y, at.s, at.depth, { rot: at.rot }, shadow)) m++;
+    }
+  };
+  const far = (t: number) => clamp(0.3 - t * 0.4, 0, 0.3);
+  // afloat beyond the swash, or at the water's edge
+  extra('shore', () => {
+    const afloat = PARTS[st.peek('shore')!.id]!.afloat;
+    const t = afloat ? spare.range(0.2, 0.8) : spare.range(0.25, 0.72);
+    const y = yAt(t);
+    const x = afloat ? wl(y) - spare.range(30, 300) * t : wl(y) + spare.range(20, 130) * t;
+    return { x, y, s: sAt(y) * (afloat ? 0.85 : 0.88), depth: far(t) };
+  });
+  // on the beach, from the upper wet sand to the foot of the ridge
+  const upBeach = (t0: number, t1: number, size: number) => () => {
+    const t = spare.range(t0, t1);
+    const y = yAt(t);
+    return { x: lerp(across(0.4, y), Math.min(footX(y), W), spare.range(0.1, 0.85)), y, s: sAt(y) * size, depth: far(t) };
+  };
+  extra('giant', upBeach(0.2, 0.5, 0.75));
+  extra('walker', upBeach(0.32, 0.82, 0.75));
+  extra(
+    'trace',
+    () => {
+      const t = spare.range(0.4, 0.88);
+      const y = yAt(t);
+      return { x: across(spare.range(0.35, 0.85), y), y, s: clamp(zone(y) / 200, 0.45, 0.95), depth: 0.03, rot: spare.range(-14, -4) };
+    },
+    false,
+  );
+
   // foreground rocks frame the view on the landward side
   items.push({ y: 470, g: boulder(752, 492, 58, 46, 0) + boulder(700, 506, 40, 26, 0) + boulder(806, 478, 30, 50, 0) });
 
@@ -413,5 +480,14 @@ export function shoreline(st: Stage): string {
   const fx = L.sunX < 260 ? L.sunX + r.range(120, 190) : Math.max(L.sunX - r.range(120, 190), 115);
   out += st.place('flyer', 'fly2', clamp(fx + r.range(120, 200), 60, 430), 190 + r.range(-12, 10), 0.4, 0.3, { chance: 0.6, rot: r.range(-25, 10) });
   out += st.place('flyer', 'fly1', fx, 104 + r.range(-20, 20), 0.8, 0, { chance: 0.9, rot: r.range(-28, -8), flip: false });
+  // flyers recorded nearby that the two slots could not take
+  for (let i = 0, m = 0; i < 60 && m < 3 && st.waiting('flyer'); i++) {
+    const def = PARTS[st.peek('flyer')!.id]!;
+    const x = spare.range(70, W - 70);
+    const y = spare.range(60, 190);
+    const s = spare.range(0.42, 0.62);
+    if (!room(boxOf(x, y, s, def.w, def.h, 'center'))) continue;
+    out += st.place('flyer', `spare-fly-${m++}`, x, y, s, 0.2, { rot: spare.range(-22, 8) });
+  }
   return out;
 }
