@@ -3,9 +3,17 @@
 // below water, back to front: light shafts, hazy far floor, mid-water
 // swimmers, sand, near life.
 
-import { clamp, lighten, line, mix, moving, n, path } from './draw';
-import type { Role } from './part';
-import { H, type Stage, W, sky } from './stage';
+import { clamp, lerp, lighten, line, mix, moving, n, path } from './draw';
+import type { PartDef, Role } from './part';
+import { PARTS } from './parts';
+import { H, type Placed, type Stage, W, sky } from './stage';
+
+type Box = [number, number, number, number];
+const boxAt = (d: Pick<PartDef, 'anchor' | 'w' | 'h'>, x: number, y: number, s: number): Box =>
+  d.anchor === 'base' ? [x - (d.w * s) / 2, y - d.h * s, x + (d.w * s) / 2, y] : [x - (d.w * s) / 2, y - (d.h * s) / 2, x + (d.w * s) / 2, y + (d.h * s) / 2];
+const boxOfPlaced = (q: Placed) => boxAt(q, q.x, q.y, q.s);
+const hits = (a: Box, b: Box, gap: number) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
+const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
 
 const WATER = {
   dry: ['#8adfda', '#35a8bf', '#1b6a92'],
@@ -33,6 +41,23 @@ export function carbonateSea(st: Stage): string {
   const fs = clamp(HZ * 0.003, 0.12, 0.4);
   out += st.place('flyer', 'fly0', fx, HZ * 0.46, fs, 0.15, { chance: 0.85, rot: fr.range(-28, 6) });
   out += st.place('flyer', 'fly1', fx + away * fr.range(60, 110), HZ * 0.3, fs * 0.6, 0.4, { chance: 0.45, rot: fr.range(-28, 6) });
+
+  // ---- room for parts recorded near the place that the slots could not take: up to three more of a role, each after
+  // that role's ordinary slots. Only while one waits (Stage.waiting), and with randomness of its own, so a picture with
+  // nothing recorded nearby is unchanged.
+  const spare = st.rng('spare');
+  const boxOf = (role: Role, x: number, y: number, s: number) => boxAt(PARTS[st.peek(role)!.id]!, x, y, s);
+  // in the air or the water a spare keeps clear of everything drawn
+  const clear = (b: Box, top: number, bottom: number) => b[0] > 10 && b[2] < W - 10 && b[1] > top && b[3] < bottom && !st.placed.some((q) => hits(b, boxOfPlaced(q), 8));
+  // flyers recorded nearby that the two slots could not take, in the strip of sky and off the sun
+  for (let i = 0, k = 0; i < 60 && k < 3 && HZ > 40 && st.waiting('flyer'); i++) {
+    const x = spare.range(40, W - 40);
+    const y = HZ * spare.range(0.2, 0.68);
+    const s = fs * spare.range(0.5, 0.95);
+    if (Math.abs(x - L.sunX) < 70 || !clear(boxOf('flyer', x, y, s), 2, HZ - 2)) continue;
+    out += st.place('flyer', `spare-flyer-${k}`, x, y, s, 0.3, { rot: spare.range(-24, 6) });
+    k++;
+  }
 
   const [w0, w1, w2] = WATER[p.climate].map((c) => st.lit(c)) as [string, string, string];
   const sinE = Math.sin((L.elev * Math.PI) / 180);
@@ -137,6 +162,21 @@ export function carbonateSea(st: Stage): string {
     st.place('swimmer', 'sw1', r.range(600, 720), mid(r.range(0.12, 0.2)), 0.42, 0.5, { chance: 0.5 }) +
     st.place('drifter', 'dr1', r.range(660, 720), mid(r.range(0.5, 0.78)), 0.8, 0.22, { chance: 0.9 }) +
     st.place('drifter', 'dr2', (humpA + humpB) / 2 + r.range(-30, 30), mid(r.range(0.98, 1.15)), 0.95, 0.14, { chance: 0.75 });
+  // spare swimmers keep to open water, above the rises of the floor, smaller and hazier the higher they swim
+  let swimSpare = '';
+  const water = (role: Role, s0: number, s1: number) => {
+    for (let i = 0, k = 0; i < 60 && k < 3 && st.waiting(role); i++) {
+      const t = spare();
+      const y = mid(lerp(0.12, 0.78, t));
+      const s = lerp(s0, s1, t);
+      const x = spare.range(40, W - 40);
+      if (!clear(boxOf(role, x, y, s), WL + 10, FAR + 6)) continue;
+      swimSpare += st.place(role, `spare-${role}-${k}`, x, y, s, lerp(0.46, 0.18, t));
+      k++;
+    }
+  };
+  water('swimmer', 0.36, 0.6);
+  water('drifter', 0.4, 0.75);
 
   let life = '';
   let swimDrawn = false;
@@ -146,11 +186,33 @@ export function carbonateSea(st: Stage): string {
       for (const hx of [humpA, humpB]) {
         life += path(`M${n(hx - 150)},404C${n(hx - 70)},388 ${n(hx + 70)},388 ${n(hx + 150)},404Z`, mix(st.lit('#d9cba6'), w1, 0.42));
       }
-      life += swim;
+      life += swim + swimSpare;
       swimDrawn = true;
     }
     life += st.place(s.role, s.key, s.x, s.y, s.s, s.depth, { chance: s.chance });
   }
+  // Spare floor life on the near sand, drawn after the rest: it may stand in front of a farther part if it hides no
+  // more than that one's lower half, and never covers a nearer part or an animal in the water.
+  const room = (b: Box) =>
+    b[0] > 4 &&
+    b[2] < W - 4 &&
+    !st.placed.some((q) => {
+      const k = boxOfPlaced(q);
+      return hits(b, k, 2) && (q.anchor === 'center' || k[3] > b[3] - 12 || hidesHalf(b, k));
+    });
+  const bed = (role: Role, s0: number, s1: number, y0: number, y1: number) => {
+    for (let i = 0, k = 0; i < 60 && k < 3 && st.waiting(role); i++) {
+      const t = spare();
+      const y = lerp(y0, y1, t);
+      const s = lerp(s0, s1, t);
+      const x = spare.range(20, W - 20);
+      if (!room(boxOf(role, x, y, s))) continue;
+      life += st.place(role, `spare-${role}-${k}`, x, y, s, lerp(0.16, 0.06, t));
+      k++;
+    }
+  };
+  bed('floor', 0.64, 1.12, 412, 470);
+  bed('crawler', 0.7, 1.18, 420, 470);
   // ripple marks in the near sand
   let marks = '';
   for (let i = 0; i < 9; i++) {

@@ -5,9 +5,17 @@
 // limestone (each carrying its builders), the near swimmers, the rubble
 // apron and near sand with its life.
 
-import { clamp, lighten, line, mix, moving, n, path } from './draw';
-import type { Role } from './part';
-import { H, type Stage, W, sky } from './stage';
+import { clamp, lerp, lighten, line, mix, moving, n, path } from './draw';
+import type { PartDef, Role } from './part';
+import { PARTS } from './parts';
+import { H, type Placed, type Stage, W, sky } from './stage';
+
+type Box = [number, number, number, number];
+const boxAt = (d: Pick<PartDef, 'anchor' | 'w' | 'h'>, x: number, y: number, s: number): Box =>
+  d.anchor === 'base' ? [x - (d.w * s) / 2, y - d.h * s, x + (d.w * s) / 2, y] : [x - (d.w * s) / 2, y - (d.h * s) / 2, x + (d.w * s) / 2, y + (d.h * s) / 2];
+const boxOfPlaced = (q: Placed) => boxAt(q, q.x, q.y, q.s);
+const hits = (a: Box, b: Box, gap: number) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
+const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
 
 const WATER = {
   dry: ['#a2e8e0', '#30aecb', '#17689a'],
@@ -75,6 +83,23 @@ export function reef(st: Stage): string {
   if (HZ > 44) {
     out += st.place('flyer', 'fly0', fx, HZ * 0.44, fs, 0.15, { chance: 0.85, rot: frot[0] });
     out += st.place('flyer', 'fly1', fx + away * fr.range(60, 110), HZ * 0.3, fs * 0.6, 0.4, { chance: 0.45, rot: frot[1] });
+  }
+
+  // ---- room for parts recorded near the place that the slots could not take: up to three more of a role, each after
+  // that role's ordinary slots. Only while one waits (Stage.waiting), and with randomness of its own, so a picture with
+  // nothing recorded nearby is unchanged.
+  const extra = st.rng('spare');
+  const boxOf = (role: Role, x: number, y: number, s: number) => boxAt(PARTS[st.peek(role)!.id]!, x, y, s);
+  // in the air or the water a spare keeps clear of everything drawn
+  const clear = (b: Box, top: number, bottom: number) => b[0] > 10 && b[2] < W - 10 && b[1] > top && b[3] < bottom && !st.placed.some((q) => hits(b, boxOfPlaced(q), 8));
+  // flyers recorded nearby that the two slots could not take, in the strip of sky and off the sun
+  for (let i = 0, k = 0; i < 60 && k < 3 && HZ > 44 && st.waiting('flyer'); i++) {
+    const x = extra.range(40, W - 40);
+    const y = HZ * extra.range(0.2, 0.66);
+    const s = fs * extra.range(0.5, 0.95);
+    if (Math.abs(x - L.sunX) < 70 || !clear(boxOf('flyer', x, y, s), 2, HZ - 2)) continue;
+    out += st.place('flyer', `spare-flyer-${k}`, x, y, s, 0.3, { rot: extra.range(-24, 6) });
+    k++;
   }
 
   const [w0, w1, w2] = WATER[p.climate].map((c) => st.lit(c)) as [string, string, string];
@@ -253,6 +278,31 @@ export function reef(st: Stage): string {
     const rx = ((s.shadow ?? 0) * s.s) / 2;
     s.out = body && rx ? `<ellipse cx="${n(s.x)}" cy="${n(s.y)}" rx="${n(rx)}" ry="${n(rx * 0.1)}" fill="${fade(s.depth)('#3d4b55')}" opacity=".22"/>` + body : body;
   }
+  // Spare life on the near sand, drawn in order of distance with the rest of it. It may stand in front of or behind
+  // another part, if the nearer hides no more than the farther one's lower half; it never covers an animal in the water.
+  const room = (b: Box) =>
+    b[0] > 4 &&
+    b[2] < W - 4 &&
+    !st.placed.some((q) => {
+      const k = boxOfPlaced(q);
+      return hits(b, k, 2) && (q.anchor === 'center' || Math.abs(k[3] - b[3]) < 12 || (b[3] > k[3] ? hidesHalf(b, k) : hidesHalf(k, b)));
+    });
+  const bed = (role: Role, s0: number, s1: number, shadow?: number) => {
+    for (let i = 0, k = 0; i < 60 && k < 3 && st.waiting(role); i++) {
+      const t = extra();
+      const y = lerp(436, 478, t);
+      const s = lerp(s0, s1, t);
+      const x = extra.range(20, W - 20);
+      if (!room(boxOf(role, x, y, s))) continue;
+      const body = st.place(role, `spare-${role}-${k}`, x, y, s, clamp(0.06 + murk, 0, 0.9));
+      const rx = ((shadow ?? 0) * s) / 2;
+      const shown = body && rx ? `<ellipse cx="${n(x)}" cy="${n(y)}" rx="${n(rx)}" ry="${n(rx * 0.1)}" fill="${fade(0.05)('#3d4b55')}" opacity=".22"/>` + body : body;
+      slots.push({ role, key: `spare-${role}-${k}`, x, y, s, depth: 0.05, layer: 'sand', rank: 99, out: shown });
+      k++;
+    }
+  };
+  bed('crawler', 0.76, 1, 80);
+  bed('floor', 0.82, 1.05);
   const life = (layer: string) =>
     slots
       .filter((s) => s.layer === layer)
@@ -273,6 +323,34 @@ export function reef(st: Stage): string {
     st.place('drifter', 'dr1', wr.range(40, 140), mid(wr.range(0.06, 0.12)) + 16, 0.5, murky(0.42), { chance: 0.85 }) +
     st.place('drifter', 'dr2', wr.range(520, 760), mid(wr.range(0.05, 0.12)) + 14, 0.4, murky(0.5), { chance: 0.7 });
   const swimOver = st.place('drifter', 'dr3', crestX + run * wr.range(1.7, 2.1), tiers[2]!.top - wr.range(58, 70), 0.62, murky(0.24), { chance: 0.65 });
+  // spare swimmers, drawn with the principal ones: smaller and hazier the higher they swim. They keep clear of every
+  // animal, but may pass in front of the reef's builders, covering no more than half of one, and never one recorded
+  // near the place.
+  const area = (b: Box) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+  const across = (b: Box) =>
+    b[0] > 10 &&
+    b[2] < W - 10 &&
+    b[1] > WL + 10 &&
+    b[3] < FAR + 40 &&
+    !st.placed.some((q) => {
+      const k = boxOfPlaced(q);
+      if (q.anchor === 'center' || st.isLocal(q.id)) return hits(b, k, 6);
+      return area([Math.max(b[0], k[0]), Math.max(b[1], k[1]), Math.min(b[2], k[2]), Math.min(b[3], k[3])]) > area(k) / 2;
+    });
+  let swimSpare = '';
+  const water = (role: Role, s0: number, s1: number) => {
+    for (let i = 0, k = 0; i < 60 && k < 3 && st.waiting(role); i++) {
+      const t = extra();
+      const y = mid(lerp(0.1, 0.72, t));
+      const s = lerp(s0, s1, t);
+      const x = extra.range(40, W - 40);
+      if (!across(boxOf(role, x, y, s))) continue;
+      swimSpare += st.place(role, `spare-${role}-${k}`, x, y, s, murky(lerp(0.44, 0.16, t)));
+      k++;
+    }
+  };
+  water('swimmer', 0.36, 0.6);
+  water('drifter', 0.4, 0.72);
 
   // ---- far reef bank, then light shafts: nearly vertical under a high sun, slanted and faint under a low one
   out += mass(bank);
@@ -306,7 +384,7 @@ export function reef(st: Stage): string {
     if (k === 3) out += swimOver;
     out += mass(m);
   });
-  out += swimMain;
+  out += swimMain + swimSpare;
 
   // ---- rubble apron and near sand
   const sph = r.range(0, 7);

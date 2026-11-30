@@ -5,8 +5,16 @@
 // debris and a furrow cut by bottom currents, sparse life, large near snow.
 
 import { clamp, ell, lerp, lighten, line, mix, n, path, poly, polyline, moving } from './draw';
-import type { Role } from './part';
-import { H, type Stage, W } from './stage';
+import type { PartDef, Role } from './part';
+import { PARTS } from './parts';
+import { H, type Placed, type Stage, W } from './stage';
+
+type Box = [number, number, number, number];
+const boxAt = (d: Pick<PartDef, 'anchor' | 'w' | 'h'>, x: number, y: number, s: number): Box =>
+  d.anchor === 'base' ? [x - (d.w * s) / 2, y - d.h * s, x + (d.w * s) / 2, y] : [x - (d.w * s) / 2, y - (d.h * s) / 2, x + (d.w * s) / 2, y + (d.h * s) / 2];
+const boxOfPlaced = (q: Placed) => boxAt(q, q.x, q.y, q.s);
+const hits = (a: Box, b: Box, gap: number) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
+const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
 
 // Climate shifts the water's hue only slightly at this depth.
 const TINT = { dry: '#0a3c92', wet: '#0c5b5e', cold: '#4a6078', neutral: '#0c4a84' };
@@ -217,6 +225,53 @@ export function deepSea(st: Stage): string {
       break;
     }
   }
+  near.sort((a, b) => a.y - b.y);
+
+  // ---- room for parts recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged. They come after every ordinary slot, so they move nothing that is already placed.
+  const spare = st.rng('spare');
+  const boxOf = (role: Role, x: number, y: number, s: number) => boxAt(PARTS[st.peek(role)!.id]!, x, y, s);
+  // In the water a spare keeps clear of everything. On the floor it may stand in front of or behind another part, if
+  // the nearer hides no more than the farther one's lower half; it never covers an animal in the water.
+  const clear = (b: Box) => b[0] > 10 && b[2] < W - 10 && b[1] > 30 && !st.placed.some((q) => hits(b, boxOfPlaced(q), 8));
+  const room = (b: Box) =>
+    b[0] > 4 &&
+    b[2] < W - 4 &&
+    !st.placed.some((q) => {
+      const k = boxOfPlaced(q);
+      return hits(b, k, 2) && (q.anchor === 'center' || Math.abs(k[3] - b[3]) < 12 || (b[3] > k[3] ? hidesHalf(b, k) : hidesHalf(k, b)));
+    });
+  // on the mud, sized and faded by distance as the floor slots are
+  const bed = (role: Role, size: number, y0: number, y1: number) => {
+    for (let i = 0, k = 0; i < 60 && k < 3 && st.waiting(role); i++) {
+      const x = spare.range(20, W - 20);
+      const y = fy(x) + spare.range(y0, y1);
+      const s = size * (0.6 + (y - FLOOR) / 150);
+      if (!room(boxOf(role, x, y, s))) continue;
+      const g = place(role, `spare-${role}-${k}`, x, y, s, Math.max(0, 0.16 - (y - FLOOR) / 600));
+      if (g) near.push({ y, g });
+      k++;
+    }
+  };
+  bed('floor', 1, 16, 84);
+  bed('stalked', 0.8, 24, 90);
+  bed('crawler', 1, 20, 76);
+  // in the water column, smaller and hazier the higher they swim; drawn behind the floor's life
+  const water = (role: Role, s0: number, s1: number, y0: number, y1: number) => {
+    for (let i = 0, k = 0; i < 60 && k < 3 && st.waiting(role); i++) {
+      const t = spare();
+      const y = lerp(y0, y1, t);
+      const s = lerp(s0, s1, t);
+      const x = spare.range(40, W - 40);
+      if (!clear(boxOf(role, x, y, s))) continue;
+      out += place(role, `spare-${role}-${k}`, x, y, s, lerp(0.46, 0.1, t));
+      k++;
+    }
+  };
+  water('swimmer', 0.34, 0.62, 90, 280);
+  water('drifter', 0.36, 0.75, 60, 330);
+  // again, for the spares (the sort is stable, so a picture without them keeps its order)
   near.sort((a, b) => a.y - b.y);
   for (const item of near) out += item.g;
 
