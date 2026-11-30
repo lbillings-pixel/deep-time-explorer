@@ -22,7 +22,7 @@ Triassic | Land, setting unknown | neutral | africa
   Drawn (* = recorded nearby): voltzia, aetosaur, cynodont, roachoid, cycad, ginkgo, bennettite, cheirolepid, dicroidium, pleuromeia, fern, clubmoss, mosscushion, rhamphorhynchus
 Permian | River plain | neutral | africa
   Rock of this age is recorded here (Paleozoic sedimentary rocks), and 26 fossil sites of this age lie within 25 km. At the time, this spot lay about 58° south of the equator. Positions this old are uncertain. Fossils of this age found within 25 km include Diictodon (a mammal relative), Pristerodon, Gorgonops and Titanosuchus.
-  Drawn (* = recorded nearby): voltzia, glossopteris, gorgonopsian*, dicynodont*, amphibian, track5, walchia, treefern, cordaites, calamites, fern, horsetail, sphenophyllum, palaeodictyopteran
+  Drawn (* = recorded nearby): voltzia, glossopteris, gorgonopsian*, dicynodont*, amphibian, track5, cynodont*, walchia, treefern, cordaites, calamites, fern, horsetail, sphenophyllum, palaeodictyopteran
 Late Carboniferous | Open shelf sea | neutral | africa | water 0.93
   No rock of this age is recorded here. Broad maps of the ancient world show a shallow sea in this area, and the picture rests on that alone. At the time, this spot lay about 65° south of the equator. Positions this old are uncertain.
   Drawn (* = recorded nearby): stethacanthus, goniatite, jellyfish, conodont, archimedes, lacebryozoan, tabulate, trilobite, horseshoecrab, crinoid, seasnail, burrows, brachiopod, blastoid, glasssponge, colonialrugose

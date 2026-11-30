@@ -134,6 +134,11 @@ export function pictureCaveats(st: Stage): string[] {
       'The faint orange in the sky is a guess. Before oxygen built up in the air, methane may at times have made a thin haze of hydrocarbons; the rocks point to episodes of it between about 2.7 and 2.5 billion years ago. What color the sky was at other times in the Precambrian is not known.',
     );
   }
+  // A part recorded nearby is drawn ahead of others of its kind, but a composition has room for only so many.
+  const missed = st.leftOut().map((x) => lower(x.name));
+  if (missed.length) {
+    out.push(`Fossils recorded near this place also match ${listOf(missed)}, but this picture has no room or no place for ${missed.length > 1 ? 'them' : 'it'}.`);
+  }
   out.push(GENERAL_CAVEATS.colors, GENERAL_CAVEATS.motion);
   if (p.environment === 'desert' && p.climate === 'cold') out.push(GENERAL_CAVEATS.frost);
   // Caveats on a part in the picture, then those on the whole of a group that has a part in the picture.

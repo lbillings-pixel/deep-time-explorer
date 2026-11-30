@@ -197,9 +197,11 @@ export interface Permit {
   assemblages?: Assemblage[];
   /**
    * Fossil names that count as "recorded near here": genus names, and class names
-   * as the Paleobiology Database spells them. A local record guarantees the part
-   * appears and overrides the climate, latitude and landmass limits, but never
-   * the scene or chapter limits. List a class only if this part fairly stands for
+   * as the Paleobiology Database spells them. A local record puts the part first
+   * among those of its role, so it is drawn wherever the composition has a slot
+   * for that role (compositions add slots while a local part waits, up to three
+   * per role); one left over is named in the picture's caveats. It also overrides
+   * the climate, latitude and landmass limits, but never the scene or chapter limits. List a class only if this part fairly stands for
    * every member of it (Trilobita, Crinoidea). Never list Mammalia, Reptilia,
    * Osteichthyes, Cephalopoda, Insecta, Saurischia or Ornithischia: they are too
    * broad, and the database files some land animals under the wrong one.

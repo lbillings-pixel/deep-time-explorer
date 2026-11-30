@@ -410,6 +410,45 @@ export function riverPlain(st: Stage): string {
   const slack = wetAt(452)[0];
   if (slack && slack[1] - slack[0] < 150 && slack[0] > 60) out += st.place('floating', 'float', (slack[0] + slack[1]) / 2, 452, clamp((slack[1] - slack[0]) / 150, 0.45, 0.8), 0.02);
 
+  // ---- room for animals recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged. Placed before the trees and low plants, which then keep clear of them.
+  const spare = st.rng('spare');
+  // A spare animal may stand in front of a farther one, as long as it hides no more than that one's lower half.
+  const room = (b: Box, y: number) =>
+    !keep.some((k) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1] && (k[3] > y - 8 || b[1] < (k[1] + k[3]) / 2));
+  const dry = (y: number) => [...landAt(y), ...barsAt(y)];
+  const extra = (role: Role, y0: number, y1: number, size: number) => {
+    for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting(role); i++) {
+      const y = spare.range(y0, y1);
+      const s = role === 'critter' || role === 'crawler' ? size : size * scaleAt(y);
+      const def = PARTS[st.peek(role)!.id]!;
+      const ground = dry(y);
+      const x = fit(ground[Math.floor(spare() * ground.length)], def.w * s + 12, spare());
+      if (x === undefined || !room(boxOf(role, x, y, s), y)) continue;
+      keep.push(boxOf(role, x, y, s));
+      if (put(role, `spare-${role}-${n}`, x, y, s)) n++;
+    }
+  };
+  extra('giant', 340, 362, 0.75);
+  extra('walker', 366, 436, 0.75);
+  extra('critter', 432, 458, 0.82);
+  extra('crawler', 440, 462, 0.85);
+  extra('trace', 432, 452, 0.9);
+  // at the water's edge, or afloat in it
+  for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting('shore'); i++) {
+    const y = spare.range(380, 432);
+    const s = 0.72 * scaleAt(y);
+    const def = PARTS[st.peek('shore')!.id]!;
+    const pools = wetAt(y).map((p): Span => [Math.max(p[0], 10), Math.min(p[1], W - 10)]);
+    const pool = pools[Math.floor(spare() * pools.length)];
+    if (!pool) continue;
+    const x = def.afloat ? fit(pool, def.w * s + 20, spare()) : spare.chance(0.5) ? pool[0] - (def.w * s) / 2 - 3 : pool[1] + (def.w * s) / 2 + 3;
+    if (x === undefined || x < 60 || x > W - 60 || !room(boxOf('shore', x, y, s), y)) continue;
+    keep.push(boxOf('shore', x, y, s));
+    if (put('shore', `spare-shore-${n}`, x, y, s, { flip: def.afloat ? undefined : x > pool[1] })) n++;
+  }
+
   // ---- trees: groves along the levees, thinning away from the water
   const spots: [number, number][] = [];
   const tries = wooded ? { wet: 58, neutral: 46, dry: 22, cold: 24 }[c] : 7;
@@ -465,6 +504,8 @@ export function riverPlain(st: Stage): string {
 
   out += st.place('flyer', 'fly1', r.range(250, 560), r.range(80, 140), 0.72, 0.05, { chance: 0.85, rot: r.range(-22, 6) });
   out += st.place('flyer', 'fly2', r.range(120, 680), r.range(150, 190), 0.42, 0.3, { chance: 0.5, rot: r.range(-25, 10) });
+  // flyers recorded nearby that the two slots could not take
+  for (let n = 0; n < 3 && st.waiting('flyer'); n++) out += st.place('flyer', `spare-fly-${n}`, 80 + ((n * 240 + spare.range(0, 120)) % 640), spare.range(60, 200), spare.range(0.45, 0.65), 0.2, { rot: spare.range(-20, 8) });
 
   // ---- a dark plant in the near corner frames the view
   out += st.place('ground', 'fg', 28, H + 12, 1.9, 0, { dark: 0.4 });

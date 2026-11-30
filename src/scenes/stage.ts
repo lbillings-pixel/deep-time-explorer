@@ -267,6 +267,22 @@ export class Stage {
     return this.local.has(id);
   }
 
+  /**
+   * True while the next part for `role` is one whose fossils are recorded near the place and it is not yet drawn.
+   * A composition calls this after its ordinary slots for the role, and only then offers extra room, so a picture with
+   * nothing recorded nearby is never changed by it.
+   */
+  waiting(role: Role): boolean {
+    const next = this.peek(role);
+    return next !== undefined && this.local.has(next.id) && !this.shown.has(next.id);
+  }
+
+  /** Parts recorded near the place and permitted here that the composition found no room for. */
+  leftOut(): Permit[] {
+    const roles = new Set(Object.values(PARTS).map((d) => d.role));
+    return [...roles].flatMap((role) => this.pool(role).filter((x) => this.local.has(x.id) && !this.shown.has(x.id)));
+  }
+
   /** Light only (for terrain whose colour is already chosen by climate). */
   lit = (c: string): string => mix(darken(c, 1 - this.light.bright), '#ff9a4a', this.light.warm);
 
