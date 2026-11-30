@@ -297,9 +297,9 @@ export class Stage {
     this.shown.set(permit.id, local);
     const drawn = group(body, x, y, s, flip, opt.rot);
     if (!drawn) return '';
-    // The number lets motion.ts find this part in the finished picture.
+    // The number lets motion.ts find this part in the finished picture; the id lets a pointer over it name it (hover.ts).
     const index = this.placed.push({ index: this.placed.length, id: permit.id, role: def.role, x, y, s, flip, rot: opt.rot ?? 0, w: def.w, h: def.h, anchor: def.anchor }) - 1;
-    return `<g data-p="${index}"` + drawn.slice(2);
+    return `<g data-p="${index}" data-id="${permit.id}"` + drawn.slice(2);
   }
 }
 

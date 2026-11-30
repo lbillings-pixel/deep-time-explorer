@@ -25,6 +25,7 @@ import { GENERAL_CAVEATS, GROUPS, PERMITS } from './whitelist';
 
 export type { SceneParams } from './stage';
 export { fitLayers } from './motion';
+export { nameOnHover } from './hover';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const LABEL = 'Representative scene, not a portrait of this exact spot';

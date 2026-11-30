@@ -343,17 +343,19 @@ function chapterTile(c: ChapterResult, place: LatLng, globe: Globe | null, band:
   if (params) {
     drawWhenSeen.set(art, () => {
       sceneCode
-        .then(({ composeScene, fitLayers }) => {
+        .then(({ composeScene, fitLayers, nameOnHover }) => {
           const scene = composeScene(params);
           full = (opener) => {
             const large = h('div', { class: 'scene-art', role: 'img', 'aria-label': scene.description });
             large.innerHTML = scene.html;
+            nameOnHover(large);
             showFullScreen(large, `${c.chapter.name}: ${ENV_LABEL[env!.type]}. Representative scene, not a portrait of this exact spot.`, opener, () => {
               fitLayers(large.firstElementChild!);
               large.firstElementChild!.classList.add('live');
             });
           };
           art.innerHTML = scene.html;
+          nameOnHover(art);
           about.textContent = scene.description;
           stack = art.firstElementChild!;
           fitLayers(stack);

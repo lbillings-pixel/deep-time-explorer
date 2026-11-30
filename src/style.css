@@ -1233,3 +1233,35 @@ a {
 [data-theme='dark'] .event-panel {
   outline: 1px solid var(--line);
 }
+
+/* With a mouse, a large scene names the plant or animal under the pointer (src/scenes/hover.ts). Only the parts
+   themselves take the pointer, and only where painted, so the name is that of the part drawn on top. */
+.full-scene .stack [data-id],
+.tile.chapter > details[open] .pic .stack [data-id] {
+  pointer-events: visiblePainted;
+}
+
+.part-name {
+  position: fixed;
+  z-index: 101;
+  max-width: 18rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  background: rgb(15 24 28 / 0.9);
+  color: #f1ede4;
+  font: 0.85rem/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  pointer-events: none;
+}
+
+.part-name strong,
+.part-name span {
+  display: block;
+}
+
+.part-name span {
+  color: #c9c3b6;
+}
+
+.part-name [hidden] {
+  display: none;
+}
