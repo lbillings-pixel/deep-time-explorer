@@ -14,26 +14,27 @@ const KIND: Partial<Record<Group, [string, ...string[]]>> = {
   fern: ['Fern', 'fern'],
   'seed-fern': ['Seed fern', 'seed fern'],
   conifer: ['Conifer or relative', 'conifer'],
-  cycad: ['Cycad or relative', 'cycad'],
+  cycad: ['Cycad or cycad-like plant', 'cycad'],
   ginkgo: ['Ginkgo', 'ginkgo'],
   flowering: ['Flowering plant', 'flower'],
   grass: ['Grass', 'grass'],
   alga: ['Alga', 'alga'],
-  fungus: ['Thought to be a giant fungus', 'fungus'],
+  fungus: ['Most often read as a giant fungus', 'fungus'],
   microbe: ['Built by microbes', 'microbial'],
   ediacaran: ['Ediacaran organism', 'ediacaran'],
   sponge: ['Sponge', 'sponge'],
   coral: ['Coral or relative', 'coral'],
   bryozoan: ['Bryozoan (moss animal)', 'bryozoan'],
   brachiopod: ['Brachiopod (lamp shell)', 'brachiopod'],
-  mollusc: ['Mollusc', 'mollusc'],
+  mollusc: ['Mollusk', 'mollus'],
   ammonoid: ['Ammonoid, a shelled relative of squid', 'ammon'],
   trilobite: ['Trilobite', 'trilobite'],
   arthropod: ['Arthropod', 'arthropod'],
   insect: ['Insect', 'insect'],
   echinoderm: ['Echinoderm', 'echinoderm'],
   graptolite: ['Graptolite', 'graptolite'],
-  fish: ['Fish', 'fish', 'shark'],
+  // Conodonts are left unlabeled: their place among the early vertebrates is debated.
+  fish: ['Fish', 'fish', 'shark', 'conodont'],
   amphibian: ['Amphibian or early four-legged animal', 'amphibian', 'four-legged'],
   synapsid: ['Synapsid, on the line to mammals', 'mammal'],
   reptile: ['Reptile', 'reptile'],
@@ -46,7 +47,7 @@ const KIND: Partial<Record<Group, [string, ...string[]]>> = {
   ape: ['Ape', 'ape'],
   hominin: ['Hominin, an upright ape before our genus', 'hominin'],
   human: ['Our genus, Homo', 'homo'],
-  trace: ['Trace fossil: tracks or burrows', 'trace'],
+  trace: ['Tracks or burrows', 'track', 'burrow', 'trail'],
 };
 
 /** What the pointer shows over a part: its name, and the kind of organism unless the name already says so. */
@@ -71,12 +72,15 @@ export function nameOnHover(art: HTMLElement): void {
   const kind = document.createElement('span');
   tip.append(name, kind);
   let current = '';
+  // Where the mouse rests, and a timer that looks again while it does: animals move, and may leave or come under it.
+  let at: [number, number] | null = null;
+  let timer = 0;
   const hide = () => {
     current = '';
     tip.remove();
   };
-  art.addEventListener('pointermove', (event) => {
-    const id = event.pointerType === 'mouse' && event.target instanceof Element ? (event.target.closest('[data-id]')?.getAttribute('data-id') ?? '') : '';
+  const show = (target: Element | null, x: number, y: number) => {
+    const id = target && art.contains(target) ? (target.closest('[data-id]')?.getAttribute('data-id') ?? '') : '';
     const label = id ? partLabel(id) : null;
     if (!label) return hide();
     if (id !== current) {
@@ -90,11 +94,28 @@ export function nameOnHover(art: HTMLElement): void {
     // Beside the pointer, turned back from the right and bottom edges of the window.
     const gap = 16;
     const { offsetWidth: w, offsetHeight: h } = tip;
-    const x = event.clientX + gap + w > innerWidth ? event.clientX - gap - w : event.clientX + gap;
-    const y = event.clientY + gap + h > innerHeight ? event.clientY - gap - h : event.clientY + gap;
-    tip.style.left = `${Math.max(0, x)}px`;
-    tip.style.top = `${Math.max(0, y)}px`;
+    tip.style.left = `${Math.max(0, x + gap + w > innerWidth ? x - gap - w : x + gap)}px`;
+    tip.style.top = `${Math.max(0, y + gap + h > innerHeight ? y - gap - h : y + gap)}px`;
+  };
+  const leave = () => {
+    at = null;
+    clearInterval(timer);
+    timer = 0;
+    removeEventListener('scroll', leave, true);
+    hide();
+  };
+  art.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return leave();
+    const [x, y] = (at = [event.clientX, event.clientY]);
+    show(event.target instanceof Element ? event.target : null, x, y);
+    if (timer) return;
+    timer = window.setInterval(() => {
+      if (!at || !art.isConnected) return leave();
+      show(document.elementFromPoint(at[0], at[1]), at[0], at[1]);
+    }, 300);
+    // A scroll carries the picture away from under the mouse; the next movement of the mouse names what is there.
+    addEventListener('scroll', leave, true);
   });
-  art.addEventListener('pointerleave', hide);
-  art.addEventListener('pointerdown', hide);
+  art.addEventListener('pointerleave', leave);
+  art.addEventListener('pointerdown', leave);
 }
