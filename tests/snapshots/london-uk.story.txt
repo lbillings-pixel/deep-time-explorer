@@ -7,7 +7,7 @@ Neogene | Shoreline | neutral | europe
   Drawn (* = recorded nearby): pine, palm, grass, shrub, reed, seaweed, barnacles, seasnail, seastar, seagrass, clam, horseshoecrab, crab, seal, oysterbank, lizard, seabird
 Paleogene | Open shelf sea | neutral | europe | water 0.15
   Rock of this age is recorded here (Eocene claystone and Cenozoic sedimentary rocks), and 56 fossil sites of this age lie within 25 km. At the time, this spot lay about 48° north of the equator. Fossils of this age found within 25 km include Eutrephoceras (a nautilus relative), Euciphoceras, Carcharias (a shark) and Otodus (a shark).
-  Drawn (* = recorded nearby): shark*, tuna*, nautiloid*, ray*, seaturtle, fishschool, seapen*, isocrinid*, oysterbank*, lobster*, crab*, burrows*, seasnail*, seastar*, clam*, seafan, glasssponge
+  Drawn (* = recorded nearby): shark*, tuna*, nautiloid*, ray*, seaturtle, fishschool, seapen*, isocrinid*, oysterbank*, lobster*, crab*, burrows*, seasnail*, seastar*, clam*, seafan, glasssponge, megashark*
 Late Cretaceous | Open shelf sea | neutral | europe | water 0.10
   16 fossil sites of this age lie within 25 km. At the time, this spot lay about 42° north of the equator. Fossils of this age found within 25 km include Cretirhynchia (a lamp shell), Dercetis, Elasmostoma (a sponge) and Pharetrospongia (a sponge).
   Drawn (* = recorded nearby): xiphactinus, seaturtle, hesperornis, heteromorph, squid, glasssponge*, seapen, oysterbank, lobster, brittlestar*, brachiopod*, seaurchin, isocrinid, seafan

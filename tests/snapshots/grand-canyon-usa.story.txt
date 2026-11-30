@@ -10,7 +10,7 @@ Paleogene | River plain | neutral | north-america
   Drawn (* = recorded nearby): ginkgo, broadleaf, pantodont, wadingbird, earlyhorse, waterlily, cycad, pine, birch, palm, spruce, mesotreefern, magnolia, cypress, redwood, reed, wildflowers, clubmoss, shrub, fern, horsetail, mayfly, bird
 Late Cretaceous | Delta or estuary | neutral | north-america
   1 fossil site of this age lies within 25 km. At the time, this spot lay about 42° north of the equator. Fossils of this age found within 25 km include Membranipora (a moss animal), Lingula (a lamp shell), Nuculana (a clam or other bivalve) and Barbatia (a clam or other bivalve).
-  Drawn (* = recorded nearby): crocodilian, turtle, tyrannosaur, sauropodtrack, earlymammal, spider, waterlily, araucaria, broadleaf, cypress, ginkgo, cycad, redwood, magnolia, bennettite, swampconifer, pine, cheirolepid, palm, clubmoss, horsetail, firstflower, fern, mayfly, earlybird
+  Drawn (* = recorded nearby): crocodilian, turtle, tyrannosaur, sauropodtrack, earlymammal, spider, waterlily, clam*, araucaria, broadleaf, cypress, ginkgo, cycad, redwood, magnolia, bennettite, swampconifer, pine, cheirolepid, palm, clubmoss, horsetail, firstflower, fern, mayfly, earlybird
 Early Cretaceous | Land, setting unknown | neutral | north-america
   No rock of this age is recorded here. Broad maps of the ancient world show land in this area, and the picture rests on that alone. At the time, this spot lay about 37° north of the equator.
   Drawn (* = recorded nearby): ginkgo, brachiosaurid, stegosaur, allosaur, earlymammal, spider, mesotreefern, cycad, bennettite, araucaria, cheirolepid, pine, clubmoss, mosscushion, fern, pterodactyl, earlybird
@@ -22,7 +22,7 @@ Triassic | River plain | neutral | north-america
   Drawn (* = recorded nearby): voltzia, ginkgo, dicynodont, phytosaur, track3, crayfish, cheirolepid, cycad, bennettite, neocalamites, pleuromeia, horsetail, clubmoss, fern, rhamphorhynchus, mayfly
 Permian | Warm shallow sea | neutral | north-america | water 0.57
   Rock of this age is recorded here (Paleozoic sedimentary rocks, Kaibab Limestone and Toroweap Formation and 3 more), and 38 fossil sites of this age lie within 25 km. At the time, this spot lay about 13° north of the equator. Positions this old are uncertain. Fossils of this age found within 25 km include Peniculauris (a lamp shell), Dyoros (a lamp shell), Bicorbis (a moss animal) and Echinauris (a lamp shell).
-  Drawn (* = recorded nearby): hybodont, nautiloid, blastoid, lacebryozoan, archimedes, colonialrugose, phylloidalgae, crinoid, tabulate, spongereef, trilobite*, bryozoan*, productid*, horseshoecrab, clam*
+  Drawn (* = recorded nearby): hybodont, nautiloid, blastoid, lacebryozoan, archimedes, colonialrugose, phylloidalgae, crinoid, tabulate, spongereef, trilobite*, bryozoan*, productid*, horseshoecrab, clam*, brachiopod*
 Late Carboniferous | Open shelf sea | neutral | north-america | water 0.80
   1 fossil site of this age lies within 25 km. At the time, this spot lay about 5° north of the equator. Positions this old are uncertain. Fossils of this age found within 25 km include Psephodus (a shark, ray or relative).
   Drawn (* = recorded nearby): stethacanthus, coelacanth, nautiloid, jellyfish, acanthodian, lacebryozoan, blastoid, tabulate, trilobite, horseshoecrab, sponge, seastar, bryozoan, glasssponge, crinoid, archimedes, colonialrugose
