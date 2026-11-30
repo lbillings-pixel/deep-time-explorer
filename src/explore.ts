@@ -148,7 +148,7 @@ export async function explore(read: ReadData, point: LatLng, liveMapUnits: (p: L
     if (sites.length > 0) {
       sources.push({
         key: 'pbdb',
-        text: `The Paleobiology Database: ${sites.length} fossil ${sites.length === 1 ? 'site' : 'sites'} within 100 km (data as of ${fossils.value.built})`,
+        text: `The Paleobiology Database: ${sites.length.toLocaleString('en')} fossil ${sites.length === 1 ? 'site' : 'sites'} within 100 km (data as of ${fossils.value.built})`,
         url: 'https://paleobiodb.org',
       });
     }

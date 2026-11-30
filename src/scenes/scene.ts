@@ -104,7 +104,7 @@ export function pictureCaveats(st: Stage): string[] {
   const { p } = st;
   const chapter = CHAPTERS.find((c) => c.name === p.chapter);
   const years = chapter ? chapter.old - chapter.young : 0;
-  const lasted = years >= 10 ? `about ${Math.round(years)} million years` : years > 0 ? `about ${Math.round(years * 10) / 10} million years` : 'a very long time';
+  const lasted = years >= 10 ? `about ${Math.round(years).toLocaleString('en')} million years` : years > 0 ? `about ${Math.round(years * 10) / 10} million years` : 'a very long time';
   const out = [
     'The picture is put together by rule, from a list of plants and animals known from this time, this kind of setting and this part of the world. It is not a reconstruction of this exact spot.',
     `The ${p.chapter} lasted ${lasted}. Everything shown lived at some time within it, but not necessarily at the same time or in the same region: two animals in one picture may never have met.`,

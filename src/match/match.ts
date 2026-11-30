@@ -199,7 +199,7 @@ export function matchChapter(chapter: Chapter, units: RockUnit[], sites: FossilS
     // One evidence line per environment type: "7 fossil sites within 25 km".
     for (const c of out) {
       const n = out.filter((o) => o.type === c.type).length;
-      c.evidence = `${n} fossil ${n === 1 ? 'site' : 'sites'} ${where}`;
+      c.evidence = `${n.toLocaleString('en')} fossil ${n === 1 ? 'site' : 'sites'} ${where}`;
     }
     return out;
   };

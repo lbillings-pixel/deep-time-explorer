@@ -200,7 +200,7 @@ function factList(c: ChapterResult): HTMLElement {
   }
   const sites = [...c.sitesNear, ...c.sitesRegion];
   if (sites.length > 0) {
-    const where = c.sitesNear.length > 0 ? `${c.sitesNear.length} within 25 km, ${c.sitesRegion.length} more within 100 km` : `${c.sitesRegion.length} between 25 and 100 km away`;
+    const where = c.sitesNear.length > 0 ? `${c.sitesNear.length.toLocaleString('en')} within 25 km, ${c.sitesRegion.length.toLocaleString('en')} more within 100 km` : `${c.sitesRegion.length.toLocaleString('en')} between 25 and 100 km away`;
     const genera = shownGenera(c).map(withGroup);
     const formations = [...new Set(sites.map((s) => s.formation).filter(Boolean))].slice(0, 4);
     fact(
@@ -697,7 +697,7 @@ let placeNotes = (): void => {};
 WIDE.addEventListener('change', () => placeNotes());
 
 const NO_RECORD =
-  'There is no record for this spot. No dated rock is mapped here, no fossil site lies within 100 km, and the plate model reconstructs only continental crust, so it gives no past position here. This is what the open ocean looks like in the data. Try a place on land.';
+  'There is no record for this spot. No dated rock is mapped here, no fossil site lies within 100 km and the plate model reconstructs only continental crust, so it gives no past position here. This is what the open ocean looks like in the data. Try a place on land.';
 
 function render(place: Place, x: Exploration): void {
   // Open ocean and the like: one plain message, not fifteen empty chapters.
