@@ -414,9 +414,11 @@ export function riverPlain(st: Stage): string {
   // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
   // is unchanged. Placed before the trees and low plants, which then keep clear of them.
   const spare = st.rng('spare');
-  // A spare animal may stand in front of a farther one, as long as it hides no more than that one's lower half.
-  const room = (b: Box, y: number) =>
-    !keep.some((k) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1] && (k[3] > y - 8 || b[1] < (k[1] + k[3]) / 2));
+  // A spare animal may overlap another that is clearly nearer or farther, as long as the nearer hides no more than
+  // the farther one's lower half. Nearer means a lower near edge: for a trackway, which lies flat, the edge of its box.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const room = (b: Box) =>
+    !keep.some((k) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1] && (Math.abs(k[3] - b[3]) < 12 || (b[3] > k[3] ? hidesHalf(b, k) : hidesHalf(k, b))));
   const dry = (y: number) => [...landAt(y), ...barsAt(y)];
   const extra = (role: Role, y0: number, y1: number, size: number) => {
     for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting(role); i++) {
@@ -425,16 +427,16 @@ export function riverPlain(st: Stage): string {
       const def = PARTS[st.peek(role)!.id]!;
       const ground = dry(y);
       const x = fit(ground[Math.floor(spare() * ground.length)], def.w * s + 12, spare());
-      if (x === undefined || !room(boxOf(role, x, y, s), y)) continue;
+      if (x === undefined || !room(boxOf(role, x, y, s))) continue;
       keep.push(boxOf(role, x, y, s));
       if (put(role, `spare-${role}-${n}`, x, y, s)) n++;
     }
   };
-  extra('giant', 340, 362, 0.75);
+  extra('giant', 318, 376, 0.75);
   extra('walker', 366, 436, 0.75);
-  extra('critter', 432, 458, 0.82);
-  extra('crawler', 440, 462, 0.85);
-  extra('trace', 432, 452, 0.9);
+  extra('critter', 432, 470, 0.82);
+  extra('crawler', 440, 474, 0.85);
+  extra('trace', 432, 466, 0.9);
   // at the water's edge, or afloat in it
   for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting('shore'); i++) {
     const y = spare.range(380, 432);
@@ -444,7 +446,7 @@ export function riverPlain(st: Stage): string {
     const pool = pools[Math.floor(spare() * pools.length)];
     if (!pool) continue;
     const x = def.afloat ? fit(pool, def.w * s + 20, spare()) : spare.chance(0.5) ? pool[0] - (def.w * s) / 2 - 3 : pool[1] + (def.w * s) / 2 + 3;
-    if (x === undefined || x < 60 || x > W - 60 || !room(boxOf('shore', x, y, s), y)) continue;
+    if (x === undefined || x < 60 || x > W - 60 || !room(boxOf('shore', x, y, s))) continue;
     keep.push(boxOf('shore', x, y, s));
     if (put('shore', `spare-shore-${n}`, x, y, s, { flip: def.afloat ? undefined : x > pool[1] })) n++;
   }
