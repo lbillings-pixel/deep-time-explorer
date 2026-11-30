@@ -15,16 +15,15 @@ import { PLACES, nodeRead, savedMapUnits } from './helpers';
 
 /**
  * Roles a scene type has no place for, though its whitelist allows them: fish and floor life in a view of the
- * water's surface, flyers in a view under water, kelp below the tide. Mountains draw sparsely by design.
+ * water's surface, flyers in a view under water, kelp below the tide.
  */
-const NO_PLACE: Partial<Record<EnvType, Role[] | 'all'>> = {
+const NO_PLACE: Partial<Record<EnvType, Role[]>> = {
   'deep-sea': ['flyer'],
   'shelf-sea': ['flyer'],
   shoreline: ['stalked', 'drifter'],
   delta: ['swimmer', 'drifter'],
   'river-plain': ['floor', 'stalked', 'swimmer', 'drifter'],
   swamp: ['floor', 'stalked', 'swimmer', 'drifter'],
-  mountains: 'all',
 };
 
 describe('parts recorded nearby', () => {
@@ -52,7 +51,6 @@ describe('parts recorded nearby', () => {
     const missed: string[] = [];
     for (const env of Object.keys(ENV_LABEL) as EnvType[]) {
       const skip = NO_PLACE[env];
-      if (skip === 'all') continue;
       for (const role of [...new Set(Object.values(PARTS).map((d) => d.role))]) {
         if (skip?.includes(role)) continue;
         for (const chapter of CHAPTER_NAMES) {

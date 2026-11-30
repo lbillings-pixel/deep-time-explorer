@@ -581,6 +581,36 @@ export function mountains(st: Stage): string {
     }
   }
 
+  // ---- room for life recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged. Placed before the crags, boulders and plants, which then keep clear of them.
+  const spare = st.rng('spare');
+  // A spare may overlap another part that is clearly nearer or farther, as long as the nearer hides no more than the
+  // farther one's lower half. Nearer means a lower near edge: for a trackway, which lies flat, the edge of its box.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const room = (b: Box) =>
+    b[0] > 0 &&
+    b[2] < W &&
+    !keep.some((k) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1] && (Math.abs(k[3] - b[3]) < 12 || (b[3] > k[3] ? hidesHalf(b, k) : hidesHalf(k, b))));
+  const extra = (role: Role, y0: number, y1: number, size: (y: number) => number, pad: number) => {
+    for (let i = 0, k = 0; i < 60 && k < 3 && st.waiting(role); i++) {
+      const def = PARTS[st.peek(role)!.id]!;
+      const y = spare.range(y0, y1);
+      const s = size(y);
+      const x = spare.range(30, W - 30);
+      const [hw, h] = [(def.w * s) / 2 + 4, def.h * s];
+      const box: Box = role === 'trace' ? [x - hw, y - h / 2, x + hw, y + h / 2] : [x - hw, y - h - 4, x + hw, y + 4];
+      if (inStream(x, y, hw + pad) || !room(box)) continue;
+      keep.push(box);
+      if (put(role, `spare-${role}-${k}`, x, y, s)) k++;
+    }
+  };
+  extra('giant', FY + 18, 410, (y) => 0.75 * scaleAt(y), 20);
+  extra('walker', 396, 446, (y) => 0.8 * scaleAt(y), 20);
+  extra('critter', 450, 482, () => 0.58, 10);
+  extra('crawler', 450, 485, () => 0.6, 10);
+  extra('trace', 445, 480, (y) => 0.9 * scaleAt(y), 10);
+
   // crags: beds of rock breaking out along the shoulder's crest
   for (let i = 0; i < 2; i++) {
     const u = i ? r.range(reachS * 0.34, reachS * 0.5) : r.range(40, reachS * 0.22);
@@ -632,6 +662,10 @@ export function mountains(st: Stage): string {
     });
   }
 
+  // trees and shrubs recorded nearby that found no place above: on the valley floor, never up the slopes
+  extra('canopy', FY + 6, FY + 70, (y) => scaleAt(y) * 0.95, 30);
+  extra('understory', FY + 6, FY + 80, (y) => scaleAt(y) * 0.95, 30);
+
   // ---- low plants, thin on the stony ground
   const sown = Math.round({ wet: 13, neutral: 10, dry: 6, cold: 5 }[c] * (0.7 + cover * 0.3));
   const tufts: Pt[] = [];
@@ -651,6 +685,11 @@ export function mountains(st: Stage): string {
   // one flyer, in the lower air over the valley
   const wing = Math.min(1, 150 / (PARTS[st.peek('flyer')?.id ?? '']?.h ?? 150));
   out += st.place('flyer', 'fly', vx + r.range(-170, 170), r.range(120, 200), 0.36 * wing, 0.2, { chance: 0.5, rot: r.range(-20, 8) });
+  // flyers recorded nearby that the one slot could not take
+  for (let k = 0; k < 3 && st.waiting('flyer'); k++) {
+    const span = Math.min(1, 150 / (PARTS[st.peek('flyer')!.id]?.h ?? 150));
+    out += st.place('flyer', `spare-fly-${k}`, 90 + ((k * 230 + spare.range(0, 140)) % 620), spare.range(90, 220), 0.34 * span, 0.2, { rot: spare.range(-20, 8) });
+  }
 
   // a dark plant in the near corner, on the side away from the stream
   out += st.place('ground', 'fg', fromLeft ? 30 : W - 30, H + 12, 1.8, 0, { dark: 0.4 });
