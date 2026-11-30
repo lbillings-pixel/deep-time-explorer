@@ -13,6 +13,8 @@ const SAND = { dry: '#e6a752', wet: '#cb9659', cold: '#d9ceb4', neutral: '#e0aa6
 const SHADE = { dry: '#7a3f33', wet: '#643f34', cold: '#636b86', neutral: '#74423a' };
 const STONY = { dry: '#a98f72', wet: '#8f7a62', cold: '#a3a59c', neutral: '#a38b70' };
 
+type Box = [number, number, number, number];
+
 export function desert(st: Stage): string {
   const { p, light: L, uid } = st;
   const r = st.rng('desert');
@@ -119,6 +121,40 @@ export function desert(st: Stage): string {
     });
   }
 
+  // ---- room for parts recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged.
+  const spare = st.rng('spare');
+  const boxAt = (x: number, y: number, w: number, h: number): Box => [x - w / 2, y - h, x + w / 2, y];
+  // A spare may stand in front of or behind another part, as long as the nearer one hides no more than the farther
+  // one's lower half; two at the same depth (feet within 12) may not overlap at all. `painted` says the spare is
+  // drawn over everything placed so far, so nothing nearer may overlap it.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const room = (b: Box, painted = false) =>
+    !st.placed.some((q) => {
+      if (q.anchor !== 'base' || q.role === 'flyer') return false;
+      const k = boxAt(q.x, q.y, q.w * q.s, q.h * q.s);
+      if (!(b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1])) return false;
+      // a low plant farther off may be hidden
+      if (q.role === 'ground' && k[3] <= b[3]) return false;
+      return Math.abs(k[3] - b[3]) < 12 || (b[3] > k[3] ? hidesHalf(b, k) : painted || hidesHalf(k, b));
+    });
+  // More trees on the flat at the foot of the far dunes (a wet desert's pond has no tall tree of its own), still few.
+  for (const role of ['canopy', 'understory'] as const) {
+    for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting(role); i++) {
+      const y = spare.range(306, 338);
+      const x = spare.range(290, 700);
+      const s = lerp(0.3, 0.46, (y - 306) / 32);
+      if (p.climate === 'wet' && ((x - 470) / 178) ** 2 + ((y - 337) / 26) ** 2 < 1) continue;
+      const def = PARTS[st.peek(role)!.id]!;
+      if (!room(boxAt(x, y, def.w * s, def.h * s))) continue;
+      const body = st.place(role, `spare-${role}-${n}`, x, y, s, 0.14);
+      if (!body) continue;
+      out += groundShadow(st, x, y, def.h * s, shadeAt(0)) + body;
+      n++;
+    }
+  }
+
   // ---- far off on the flat, now and then, something very large
   const gx = r.range(215, 270);
   const gy = 317 + r.range(-3, 3);
@@ -191,7 +227,9 @@ export function desert(st: Stage): string {
 
   // ---- tracks climb the dune; whoever made them stands near the top
   const walker = st.peek('walker');
-  const trace = (walker && traces.find((t) => t.id === 'track3')) || traces.find((t) => climbs(t.id));
+  // a trackway recorded near the place climbs the dune before any other
+  const here = traces.filter((t) => climbs(t.id) && st.isLocal(t.id));
+  const trace = (walker && here.find((t) => t.id === 'track3')) || here[0] || (walker && traces.find((t) => t.id === 'track3')) || traces.find((t) => climbs(t.id));
   const wx = px - 78;
   const wy = flankL(wx) + 20;
   if (trace) {
@@ -219,6 +257,65 @@ export function desert(st: Stage): string {
   if (st.peek('critter')) out += groundShadow(st, cx, cy, 16, shadeAt(0));
   out += st.place('critter', 'critter', cx, cy, 0.75, 0.03, { chance: 0.7 });
 
+  // ---- spares for animals and tracks recorded nearby. On the flat they stand clear of the near dune and in front
+  // of the side dunes, with the dune's outline below their feet across their whole width, so nothing hides them.
+  const duneY = (x: number) => (x < px ? flankL(x) : py + 128 * ((Math.min(x, W + 20) - px) / (W + 20 - px)) ** 0.72);
+  const clearOfDune = (b: Box) => b[3] + 3 < Math.min(duneY(b[0]), duneY(b[2]), b[0] < px && b[2] > px ? py : Infinity);
+  // scale on the flat, from the horizon to the walker on the dune (0.56 at y 413)
+  const flatScale = (y: number) => (0.56 * (y - HZ)) / (413 - HZ);
+  // The dune's trackway marks its kind shown without taking a turn: step past kinds already drawn while a local one waits.
+  if (traces.some((t) => st.isLocal(t.id) && !st.shown.has(t.id))) {
+    for (let i = 0; i < traces.length && st.shown.has(st.peek('trace')!.id); i++) st.next('trace');
+  }
+  for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting('trace'); i++) {
+    const x = spare.range(90, W - 90);
+    const y = spare.range(366, 420);
+    const def = PARTS[st.peek('trace')!.id]!;
+    const b: Box = [x - (def.w * 0.85) / 2, y - (def.h * 0.85) / 2, x + (def.w * 0.85) / 2, y + (def.h * 0.85) / 2];
+    if (!clearOfDune(b) || !room(b, true) || (trail && Math.abs(x - tx) < 150 && Math.abs(y - ty) < 30)) continue;
+    const body = st.place('trace', `spare-trace-${n}`, x, y, 0.85, 0.06, { rot: spare.range(-6, 6) });
+    if (!body) continue;
+    out += body;
+    n++;
+  }
+  const onFlat = (role: 'walker' | 'critter', s0: number, y0: number, y1: number) => {
+    for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting(role); i++) {
+      // Now and then farther back, on the flat between the side dunes (the pond fills it when wet).
+      const far = p.climate !== 'wet' && spare.chance(0.3);
+      const x = far ? spare.range(345, 475) : spare.range(20, W - 20);
+      const y = far ? spare.range(326, 352) : spare.range(y0, y1);
+      const s = s0 * flatScale(y);
+      const def = PARTS[st.peek(role)!.id]!;
+      const b = boxAt(x, y, def.w * s + 8, def.h * s);
+      if (far ? b[0] < 335 || b[2] > 485 : b[0] < 4 || b[2] > W - 4) continue;
+      if (!clearOfDune(b)) continue;
+      if (!room(b, true)) continue;
+      const body = st.place(role, `spare-${role}-${n}`, x, y, s, 0.03);
+      if (!body) continue;
+      out += groundShadow(st, x, y, def.h * s * 0.5, shadeAt(0)) + body;
+      n++;
+    }
+  };
+  onFlat('walker', 1, 360, 440);
+  // the critter above is 0.75 at y 403
+  onFlat('critter', 0.75 / flatScale(403), 366, 432);
+  // crawlers on the sunlit face of the near dune, like the one above, clear of the trackway; or out on the flat
+  for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting('crawler'); i++) {
+    const dune = spare.chance(0.5);
+    // (not so low that the picture's caption, in the lower left corner, covers it)
+    const y = dune ? spare.range(436, 466) : spare.range(370, 440);
+    const x = dune ? spare.range(20, crestAt(y) - 50) : spare.range(20, W - 20);
+    const s = dune ? spare.range(1.1, 1.25) : (0.7 * flatScale(y)) / flatScale(403);
+    const def = PARTS[st.peek('crawler')!.id]!;
+    const b = boxAt(x, y, def.w * s + 8, def.h * s);
+    if (dune ? b[1] < flankL(x) + 8 || b[2] > crestAt(y) - 10 || (trace && b[0] < wx + 24 && b[2] > wx - 112) : !clearOfDune(b)) continue;
+    if (!room(b, true) || (Math.abs(x - sx) < 110 && Math.abs(y - sy) < 30)) continue;
+    const body = st.place('crawler', `spare-crawler-${n}`, x, y, s, 0);
+    if (!body) continue;
+    out += groundShadow(st, x, y, 14, shadeAt(0)) + body;
+    n++;
+  }
+
   // ---- foreground plants, and anything that flies
   const front: [number, number, number][] = [
     [crestAt(470) + 150, 468, 1.5],
@@ -234,6 +331,8 @@ export function desert(st: Stage): string {
   const wing = (s: number) => s * Math.min(1, 170 / (PARTS[st.peek('flyer')?.id ?? '']?.h ?? 170));
   out += st.place('flyer', 'fly1', 580 + r.range(-60, 60), 100 + r.range(-30, 30), wing(1), 0.05, { chance: 0.85, rot: r.range(-18, 6) });
   out += st.place('flyer', 'fly2', 330 + r.range(-50, 50), 132 + r.range(-20, 20), wing(0.5), 0.25, { chance: 0.6, rot: r.range(-18, 6) });
+  // flyers recorded nearby that the two slots could not take
+  for (let n = 0; n < 3 && st.waiting('flyer'); n++) out += st.place('flyer', `spare-fly-${n}`, 80 + ((n * 240 + spare.range(0, 120)) % 640), spare.range(60, 190), wing(spare.range(0.45, 0.65)), 0.2, { rot: spare.range(-20, 8) });
   return out;
 }
 

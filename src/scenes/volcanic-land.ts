@@ -318,6 +318,65 @@ export function volcanicLand(st: Stage): string {
     stand('ground', `far${i}`, i < 4 ? r.range(6, 170) : r.range(730, 796), y, 0.25 + (y - 290) / 200, 0.2, treeChance);
   }
 
+  // ---- room for parts recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged. Placed before the loose blocks, which then keep clear of them.
+  const spare = st.rng('spare');
+  type Box = [number, number, number, number];
+  const boxAt = (x: number, y: number, w: number, h: number): Box => [x - w / 2, y - h, x + w / 2, y];
+  // A spare may stand in front of or behind another part, as long as the nearer one hides no more than the farther
+  // one's lower half; two at the same depth (feet within 12) may not overlap at all. `painted` says the spare is
+  // drawn over everything placed so far, so nothing nearer may overlap it.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const room = (b: Box, painted = false, overPlants = false) =>
+    !st.placed.some((q) => {
+      if (q.anchor !== 'base' || q.role === 'flyer' || (overPlants && q.role === 'ground')) return false;
+      const k = boxAt(q.x, q.y, q.w * q.s, q.h * q.s);
+      if (!(b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1])) return false;
+      // a low plant farther off may be hidden
+      if (q.role === 'ground' && k[3] <= b[3]) return false;
+      return Math.abs(k[3] - b[3]) < 12 || (b[3] > k[3] ? hidesHalf(b, k) : painted || hidesHalf(k, b));
+    });
+  // (A tree may stand over a low plant.)
+  // plants in the hollows are drawn over everything on the plain, so a spare keeps clear of those that will grow
+  // how many hollows get plants depends on the rain
+  const planted = { dry: 3, wet: 10, cold: 4, neutral: 6 }[c];
+  const sown = hollows.slice(0, planted);
+  const underPlant = (b: Box) => sown.some(([hx, hy, hw]) => b[0] < hx + hw * 0.6 && b[2] > hx - hw * 0.6 && hy > b[1] && hy < b[3] + 12);
+  const extra = (role: Role, where: () => [number, number, number], depth: (y: number) => number) => {
+    for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting(role); i++) {
+      const [x, y, s] = where();
+      const def = PARTS[st.peek(role)!.id]!;
+      const b = boxAt(x, y, def.w * s + 8, def.h * s);
+      if (b[0] < -20 || b[2] > W + 20 || nearFlow(x, y, (def.w * s) / 2 + 6) || !room(b, false, role === 'canopy' || role === 'understory') || underPlant(b)) continue;
+      const count = st.placed.length;
+      stand(role, `spare-${role}-${n}`, x, y, s, depth(y), 1);
+      if (st.placed.length > count) n++;
+    }
+  };
+  // scale on the plain, from the farther walker (0.3 at y 300) to the nearer (0.52 at y 392)
+  const plainScale = (y: number) => lerp(0.3, 0.52, (y - 300) / 92);
+  const plainDepth = (y: number) => clamp((400 - y) / 500, 0, 0.3);
+  extra('giant', () => {
+    const y = spare.range(300, 345);
+    return [spare.range(60, W - 60), y, plainScale(y)];
+  }, plainDepth);
+  extra('walker', () => {
+    const y = spare.range(298, 410);
+    return [spare.range(40, W - 40), y, plainScale(y)];
+  }, plainDepth);
+  // trees only at the edges of the view, as above
+  const edge = () => (spare.chance(0.6) ? spare.range(0, 190) : spare.range(680, W));
+  const treeDepth = (y: number) => clamp((400 - y) / 350, 0.02, 0.3);
+  extra('canopy', () => {
+    const y = spare.range(298, 400);
+    return [edge(), y, 0.3 + (y - 300) * 0.0042];
+  }, treeDepth);
+  extra('understory', () => {
+    const y = spare.range(298, 400);
+    return [edge(), y, 0.3 + (y - 300) * 0.0042];
+  }, treeDepth);
+
   // vents: one in the old ground, one or two at the edge of the fresh flow, more in the cold
   const vents: [number, number, number][] = [
     [fcx(0.62) - fw(0.62) - 4, fcy(0.62) + 2, 36],
@@ -354,8 +413,7 @@ export function volcanicLand(st: Stage): string {
   things.sort((a, b) => a[0] - b[0]);
   out += things.map((t) => t[1]).join('');
 
-  // ---- plants in the hollows; how many depends on the rain
-  const planted = { dry: 3, wet: 10, cold: 4, neutral: 6 }[c];
+  // ---- plants in the hollows (`planted`, above)
   hollows
     .slice(0, planted)
     .sort((a, b) => a[1] - b[1])
@@ -390,9 +448,34 @@ export function volcanicLand(st: Stage): string {
   const wy = 456 + r.range(-6, 2);
   if (st.peek('crawler')) out += groundShadow(st, wx, wy, 12, cast);
   out += st.place('crawler', 'crawler', wx, wy, 0.9, 0, { chance: 0.85 });
+  // small animals recorded nearby that the two slots could not take: in the foreground, left of the swell, off the pools
+  // the swell's crest line, roughly, from its foot at tx
+  const swellTop = (x: number) => (x < tx + 104 ? lerp(452, 431, (x - tx - 40) / 64) : x < tx + 170 ? lerp(431, 427, (x - tx - 104) / 66) : lerp(427, 436, (x - tx - 170) / (W - tx - 170)));
+  const near = (role: Role, s0: number) => {
+    for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting(role); i++) {
+      // on the plain left of the swell, or up on the swell itself below its crest, or a little farther off
+      const spot = spare();
+      const onSwell = spot < 0.3;
+      const x = onSwell ? spare.range(tx + 70, W - 30) : spot < 0.75 ? spare.range(30, tx - 40) : spare.range(20, W - 20);
+      const y = onSwell ? spare.range(swellTop(x) + 12, 486) : spot < 0.75 ? spare.range(432, 476) : spare.range(384, 426);
+      if (nearFlow(x, y, 30)) continue;
+      const s = (s0 * (y - HZ)) / (452 - HZ);
+      const def = PARTS[st.peek(role)!.id]!;
+      const b = boxAt(x, y, def.w * s + 8, def.h * s);
+      if (!room(b, true) || hollows.slice(0, pools).some(([hx, hy, hw]) => Math.abs(x - hx) < hw + (def.w * s) / 2 && Math.abs(y - hy) < 10)) continue;
+      const body = st.place(role, `spare-${role}-${n}`, x, y, s, 0);
+      if (!body) continue;
+      out += groundShadow(st, x, y, def.h * s * 0.7, cast) + body;
+      n++;
+    }
+  };
+  near('critter', 0.9);
+  near('crawler', 0.9);
   // The largest flyers are drawn smaller, to stay inside the sky.
   const wing = (s: number) => s * Math.min(1, 170 / (PARTS[st.peek('flyer')?.id ?? '']?.h ?? 170));
   out += st.place('flyer', 'fly1', 300 + r.range(-70, 70), 96 + r.range(-28, 28), wing(0.85), 0.08, { chance: 0.8, rot: r.range(-26, 6) });
   out += st.place('flyer', 'fly2', 150 + r.range(-50, 50), 150 + r.range(-18, 18), wing(0.45), 0.3, { chance: 0.5, rot: r.range(-20, 10) });
+  // flyers recorded nearby that the two slots could not take
+  for (let n = 0; n < 3 && st.waiting('flyer'); n++) out += st.place('flyer', `spare-fly-${n}`, 80 + ((n * 240 + spare.range(0, 120)) % 640), spare.range(60, 190), wing(spare.range(0.45, 0.65)), 0.2, { rot: spare.range(-20, 8) });
   return out;
 }

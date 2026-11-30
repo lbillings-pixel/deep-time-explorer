@@ -224,6 +224,61 @@ export function land(st: Stage): string {
   out += ell(xT, yT, 132, 14, earth, 'opacity=".5"') + ell(xT + 18, yT + 2, 86, 8, earth, 'opacity=".5"');
   if (put('trace', 'trace', xT, yT, 0.85, { chance: 0.85, rot: r.range(-6, 6) })) keep.push(boxOf('trace', xT, yT, 0.85));
 
+  // ---- room for animals recorded near the place that the slots above could not take: up to three more of a role.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby
+  // is unchanged. Placed before the rocks, trees and low plants, which then keep clear of them.
+  const spare = st.rng('spare');
+  // A spare may stand in front of or behind another part, as long as the nearer one hides no more than the farther
+  // one's lower half; two at the same depth (near edges within 12) may not overlap at all.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const room = (b: Box) =>
+    !keep.some((k) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1] && (Math.abs(k[3] - b[3]) < 12 || (b[3] > k[3] ? hidesHalf(b, k) : hidesHalf(k, b))));
+  /** The ground the next part of a role would take: its own size, not the largest of its role. */
+  const boxNext = (role: Role, x: number, y: number, s: number): Box => {
+    const def = PARTS[st.peek(role)?.id ?? ''];
+    if (!def || role === 'trace') return boxOf(role, x, y, s);
+    return [x - (def.w * s) / 2 - 6, y - def.h * s - 4, x + (def.w * s) / 2 + 6, y + 4];
+  };
+  const extra = (role: Role, where: () => [number, number, number, number?]) => {
+    for (let i = 0, n = 0; i < 60 && n < 3 && st.waiting(role); i++) {
+      const [x, y, s, rot] = where();
+      const b = boxNext(role, x, y, s);
+      if (b[0] < 0 || b[2] > W || !room(b)) continue;
+      if (!put(role, `spare-${role}-${n}`, x, y, s, rot === undefined ? {} : { rot })) continue;
+      keep.push(b);
+      n++;
+      // tracks lie on a patch of bare ground, as the ordinary slot's do
+      if (role === 'trace') out += ell(x, y, 132, 14, earth, 'opacity=".5"') + ell(x + 18, y + 2, 86, 8, earth, 'opacity=".5"');
+    }
+  };
+  extra('giant', () => {
+    const x = spare.range(70, W - 70);
+    const y = footing(spare.pick([2, 3]), x, spare.range(0.1, 0.4), 70);
+    return [x, y, 0.75 * scaleAt(y)];
+  });
+  extra('walker', () => {
+    const x = spare.range(60, W - 60);
+    const j = spare.pick([2, 3, 3, 4]);
+    // not so far down the nearest swell that the frame cuts off its feet
+    const y = footing(j, x, j === 4 ? spare.range(0.05, 0.25) : spare.range(0.08, 0.6), 50);
+    return [x, y, 0.75 * scaleAt(y)];
+  });
+  // small animals close by, or a little farther off on the swell behind (drawn smaller there)
+  extra('critter', () => {
+    const x = spare.range(40, W - 40);
+    const y = spare.chance(0.5) ? low(x, spare.range(0.2, 0.7)) - spare.range(0, 12) : footing(spare.pick([3, 4]), x, spare.range(0.2, 0.8), 30);
+    return [x, y, Math.min(spare.range(0.78, 0.86), 0.9 * scaleAt(y))];
+  });
+  extra('crawler', () => {
+    const x = spare.range(50, W - 50);
+    const y = spare.chance(0.5) ? low(x, spare.range(0.3, 0.7)) : footing(spare.pick([3, 4]), x, spare.range(0.2, 0.8), 50);
+    return [x, y, Math.min(0.8, 0.85 * scaleAt(y))];
+  });
+  extra('trace', () => {
+    const x = spare.range(90, W - 90);
+    return [x, low(x, spare.range(0.3, 0.5)) - 16, 0.85, spare.range(-6, 6)];
+  });
+
   // ---- rock. Before plants it carries the picture: beds of rock crop out
   // along the crests of the swells, and tors stand on their faces. Under
   // plant cover only a little shows.
@@ -320,6 +375,8 @@ export function land(st: Stage): string {
 
   out += st.place('flyer', 'fly1', r.range(240, 560), r.range(80, 140), 0.72, 0.05, { chance: 0.85, rot: r.range(-22, 6) });
   out += st.place('flyer', 'fly2', r.range(120, 680), r.range(150, 185), 0.42, 0.3, { chance: 0.5, rot: r.range(-25, 10) });
+  // flyers recorded nearby that the two slots could not take
+  for (let n = 0; n < 3 && st.waiting('flyer'); n++) out += st.place('flyer', `spare-fly-${n}`, 80 + ((n * 240 + spare.range(0, 120)) % 640), spare.range(60, 200), spare.range(0.45, 0.65), 0.2, { rot: spare.range(-20, 8) });
 
   // ---- dark plants in the near corners frame the view
   out += st.place('ground', 'fg1', 30, H + 12, 1.9, 0, { dark: 0.4 });
