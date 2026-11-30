@@ -56,7 +56,7 @@ export const TEXT: Record<string, TectonicText> = {
       'About 30 million years ago Arabia began to collide with Asia, and the collision continues today. It has folded the rock layers into the long parallel ridges of the Zagros, the youngest of them within the last five million years.',
     caveats: [
       'Estimates of when the collision began range from about 35 to 20 million years ago.',
-      'The folding moved southwest with time: the inner zone rose about 20 to 15 million years ago, the High Zagros about 12 to 8 million years ago, and the outer folds within the last 5 million years.',
+      'The folding moved southwest with time: the inner zone rose about 20 to 15 million years ago, the High Zagros about 12 to 8 million years ago and the outer folds within the last 5 million years.',
       'The ridges are layers of sedimentary rock laid down long before the collision, and the metamorphic rock and granite of the inner zone are mostly older too; the collision folded and lifted them.',
       'The dates come from the summary of a published review, not from a reading of the full paper.',
     ],
@@ -103,7 +103,7 @@ export const TEXT: Record<string, TectonicText> = {
     plain:
       'About 70 to 50 million years ago, blocks of very old rock were pushed up through the younger layers above them to form the ranges of the Rocky Mountains. The rock in the cores of these ranges is far older than the mountains themselves.',
     caveats: [
-      'The timing differed from place to place: mountain building began about 90 million years ago in the southwest, reached South Dakota about 60 million years ago, and ended in the southwest about 30 million years ago.',
+      'The timing differed from place to place: mountain building began about 90 million years ago in the southwest, reached South Dakota about 60 million years ago and ended in the southwest about 30 million years ago.',
       'The granite and gneiss in the cores of these ranges formed more than a billion years earlier; this event lifted them and did not make or change them.',
       'The western edge of the region shown also takes in ranges built by the earlier thrusting of the Sevier belt, and the gentle folds of the Colorado Plateau are left out.',
       'The dates of 70 to 50 million years come from a second-hand summary of a published review; the wider span comes from the summary of a published study.',
@@ -116,7 +116,7 @@ export const TEXT: Record<string, TectonicText> = {
   },
   'ancestral-rockies': {
     plain:
-      "About 320 to 290 million years ago, long before today's Rockies, blocks of very old rock were pushed up here into a range of mountains. Rivers carried their rubble into the low ground alongside, where it hardened into red sandstone. Geologists still debate what pushed them up so far from the edge of the continent: a collision with South America and Africa to the south-east, plates grinding past the south-west coast, or both at once.",
+      "About 320 to 290 million years ago, long before today's Rockies, blocks of very old rock were pushed up here into a range of mountains. Rivers carried their rubble into the low ground alongside, where it hardened into red sandstone. Geologists still debate what pushed them up so far from the edge of the continent: a collision with South America and Africa to the south-east, plates grinding past the south-west coast or both at once.",
     caveats: [
       'These mountains were worn down and buried by younger rock. The mountains here today were raised much later, on some of the same ground.',
       'Published dates for the start run from about 330 to 315 million years ago, and for the end from about 299 to 270 million, depending on whether the end is taken as the last movement on the faults or the burial of the highlands.',

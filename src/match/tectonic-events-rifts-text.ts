@@ -6,7 +6,7 @@ const RESTS = 'The dates here come from the summaries of published papers, not f
 export const TEXT: Record<string, TectonicText> = {
   'midcontinent-rift': {
     plain:
-      'About 1.1 billion years ago North America began to split in two along a great curved rift through what is now Lake Superior. Lava poured out for about 25 million years, then the rifting stopped, and the continent stayed whole.',
+      'About 1.1 billion years ago North America began to split in two along a great curved rift through what is now Lake Superior. Lava poured out for about 25 million years, then the rifting stopped and the continent stayed whole.',
     caveats: [
       'Away from Lake Superior the rift is buried under younger rock and is known from drilling and from measurements of gravity and magnetism.',
       'The dates are those of the dated rift lavas. Why the rifting stopped is debated.',
@@ -235,7 +235,7 @@ export const TEXT: Record<string, TectonicText> = {
   },
   'east-african-rift': {
     plain:
-      'Eastern Africa is being pulled apart along this valley. The rifting began about 25 million years ago, most of the stretching that shaped today\'s valleys came within the last 12 million years, and the land is still moving apart.',
+      'Eastern Africa is being pulled apart along this valley. The rifting began about 25 million years ago, most of the stretching that shaped today\'s valleys came within the last 12 million years and the land is still moving apart.',
     caveats: [
       'Different parts of the rift started at different times, and the age of the western valleys is disputed (about 25 or about 12 million years).',
       'Around Addis Ababa, Lake Turkana, Nairobi and Arusha the region is a set of rough boxes drawn along the rift and its shoulders, so the link is weakest near their edges.',
