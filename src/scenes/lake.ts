@@ -136,8 +136,66 @@ export function lake(st: Stage): string {
     for (let i = 0; i < 5; i++) snow += blob(hx + 30 + i * 80 + r.range(-20, 20), hy - 3, r.range(14, 30), 2.2);
     head += path(snow, mix(pale, st.haze, 0.3), 'opacity=".85"');
   }
+  const headAt = head.length;
   head += stand('walker', 'walker', hx + 72 + r.range(-12, 12), hy + 1, 0.42, 0.28, 0.85);
   head += stand('giant', 'giant', hx + 190 + r.range(-12, 12), hy, 0.37, 0.3, 0.8);
+
+  // ---- room for animals recorded near the place that the slots of a role could not take: up to three more of it.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby is
+  // unchanged. Each role's spares come after its own slots.
+  const spare = st.rng('spare');
+  // At most three spares of a role in all, wherever they stand.
+  const count = new Map<Role, number>();
+  const spent = (role: Role) => count.get(role) ?? 0;
+  const tick = (role: Role) => {
+    count.set(role, spent(role) + 1);
+    return spent(role);
+  };
+  type Box = [number, number, number, number];
+  const boxOf = (d: { w: number; h: number; anchor: 'base' | 'center' }, x: number, y: number, s: number): Box =>
+    d.anchor === 'base' ? [x - (d.w * s) / 2, y - d.h * s, x + (d.w * s) / 2, y] : [x - (d.w * s) / 2, y - (d.h * s) / 2, x + (d.w * s) / 2, y + (d.h * s) / 2];
+  const nextBox = (role: Role, x: number, y: number, s: number) => boxOf(PARTS[st.peek(role)!.id]!, x, y, s);
+  const ANIMALS: Role[] = ['giant', 'walker', 'critter', 'crawler', 'shore'];
+  const boxes = (roles: Role[]) => st.placed.filter((q) => roles.includes(q.role)).map((q) => boxOf(q, q.x, q.y, q.s));
+  const meet = (b: Box, k: Box) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1];
+  // A spare may stand in front of or behind another part, as long as the nearer hides no more than the lower half of
+  // the farther; at the same depth (near edges closer than `same`) they keep apart.
+  const hidesHalf = (front: Box, back: Box) => front[1] < (back[1] + back[3]) / 2;
+  const roomFor = (b: Box, roles: Role[], same = 12) =>
+    !boxes(roles).some((k) => meet(b, k) && (Math.abs(k[3] - b[3]) < same || (b[3] > k[3] ? hidesHalf(b, k) : hidesHalf(k, b))));
+  // In the air and in the water a spare keeps clear of the rest.
+  const clear = (b: Box, roles: Role[]) => !boxes(roles).some((k) => meet([b[0] - 4, b[1] - 4, b[2] + 4, b[3] + 4], k));
+  // A spare that stands behind a part already drawn is drawn before the slots of its layer; the rest after them.
+  type Spare = { y: number; body: string; back: boolean };
+  const layered = (layer: string, at: number, spares: Spare[]) => {
+    const join = (back: boolean) =>
+      spares
+        .filter((x) => x.back === back)
+        .sort((p, q) => p.y - q.y)
+        .map((x) => x.body)
+        .join('');
+    return spares.length ? layer.slice(0, at) + join(true) + layer.slice(at) + join(false) : layer;
+  };
+  const behind = (b: Box, roles: Role[]) => boxes(roles).some((k) => meet(b, k) && k[3] > b[3]);
+  // on the open beach of the headland, at its edge or a little back from it
+  const headSpares: Spare[] = [];
+  const onHead = (role: Role, s0: number, depth: number) => {
+    for (let i = 0, k = spent(role); i < 60 && k < 3 && st.waiting(role); i++) {
+      const x = spare.range(hx + 10, W - 20);
+      const y = spare.range(Math.max(hTop(x) + 4, hy - 9), hy + 1);
+      const s = s0 * (1 - (hy + 1 - y) * 0.012);
+      const b = nextBox(role, x, y, s);
+      // the frame may cut off the far end of one, as a frame does
+      if (b[0] < hx - 18 || b[2] > W + (b[2] - b[0]) * 0.3 || !roomFor(b, ANIMALS, 5)) continue;
+      const back = behind(b, ANIMALS);
+      const body = stand(role, `spare-${role}-${k}`, x, y, s, depth, 1);
+      if (body) headSpares.push({ y, body, back });
+      if (body) k = tick(role);
+    }
+  };
+  onHead('giant', 0.37, 0.3);
+  onHead('walker', 0.42, 0.28);
+  head = layered(head, headAt, headSpares);
 
   // ---- far shore: low hills, a strip of beach, clumps of trees
   const hill = (base: number, amp: number, depth: number, hex: string) => {
@@ -289,6 +347,27 @@ export function lake(st: Stage): string {
     const x = x0 + r.range(-16, 16);
     bedRocks += rock(x, G(x) - (G(x) - bedBack(x)) * 0.5, w, w * 0.45, 0.3);
   }
+  // spare fishes in the open water over the deeper bed, drawn behind the others and hidden by them no more than two fifths
+  let fishSpare = '';
+  const fishes: Role[] = ['swimmer', 'drifter'];
+  const hiddenBy = (b: Box) =>
+    boxes(fishes).reduce((sum, k) => sum + Math.max(0, Math.min(b[2], k[2]) - Math.max(b[0], k[0])) * Math.max(0, Math.min(b[3], k[3]) - Math.max(b[1], k[1])), 0) /
+    ((b[2] - b[0]) * (b[3] - b[1]));
+  for (const [role, s0, s1] of [
+    ['swimmer', 0.34, 0.48],
+    ['drifter', 0.3, 0.5],
+  ] as const) {
+    for (let i = 0, k = spent(role); i < 60 && k < 3 && st.waiting(role); i++) {
+      const x = spare.range(shoreX + 80, W - 30);
+      const y = spare.range(WL + 14, 440);
+      const s = spare.range(s0, s1);
+      const b = nextBox(role, x, y, s);
+      if (b[1] < WL + 5 || b[0] < shoreX + 30 || b[2] > W - 4 || b[3] > Math.min(bedBack(b[0]), bedBack(b[2])) - 3 || hiddenBy(b) > 0.4) continue;
+      const body = st.place(role, `spare-${role}-${k}`, x, y, s, clamp(0.7 - s, 0.2, 0.4));
+      fishSpare += body;
+      if (body) k = tick(role);
+    }
+  }
   st.haze = L.skyLow;
 
   const sinE = Math.sin((L.elev * Math.PI) / 180);
@@ -320,6 +399,7 @@ export function lake(st: Stage): string {
     stones += blob(x, y, r.range(1.5, 5), r.range(0.8, 2));
   }
   out += path(stones, mix(t0('#4f4c3c'), w1, 0.3), 'opacity=".5"') + bedRocks;
+  out += fishSpare;
   out += fishFar + swimmer + fishNear;
 
   // ---- the cut face: earth under the bank, layered mud under the lake
@@ -382,6 +462,7 @@ export function lake(st: Stage): string {
       out += st.place('ground', `edge${i}`, x, G(x) + 1, 0.72, 0);
     }
   }
+  const bankAt = out.length;
   const cx = turfX * 0.5 + r.range(-10, 10);
   out += stand('critter', 'critter', cx, G(cx) + 2, 0.95, 0, 0.85);
   // Small crawlers here are mostly land animals, so they keep to the mud and stay out of the water.
@@ -391,6 +472,42 @@ export function lake(st: Stage): string {
   else if (!afloat) out += st.place('shore', 'shore', shoreX + 36, G(shoreX + 36) + 1, 0.7, 0, { chance: 0.9, flip: false });
   const kx = onMud ? turfX * 0.92 + r.range(-6, 6) : sx + r.range(-10, 20);
   out += stand('crawler', 'crawler', kx, G(kx) + 1, onMud ? 0.75 : 0.95, 0, 0.8);
+
+  // ---- spares on the near bank, at its cut edge or back toward the far side of its top; an animal that lies in the
+  // water goes out on the open surface. Crawlers and small animals keep out of the water.
+  const bankSpares: Spare[] = [];
+  // A spare standing farther back than a tree or shrub on the bank keeps clear of its trunk.
+  const trunksFree = (b: Box) =>
+    !st.placed.some((q) => (q.role === 'canopy' || q.role === 'understory') && q.y > 240 && b[3] < q.y && meet(b, [q.x - 9 * q.s, q.y - 90 * q.s, q.x + 9 * q.s, q.y]));
+  const onBank = (role: Role, s0: number, x0: number, x1: number) => {
+    for (let i = 0, k = spent(role); i < 60 && k < 3 && st.waiting(role); i++) {
+      const def = PARTS[st.peek(role)!.id]!;
+      let x: number, y: number, s: number;
+      if (def.afloat) {
+        y = spare.range(hy + 22, WL - 22);
+        s = 0.42 + (0.3 * (y - hy - 22)) / (WL - hy - 44);
+        x = spare.range(shoreX + 60, W - 30);
+      } else {
+        x = spare.range(x0, x1);
+        const back = x > shoreX - 4 ? 0 : spare();
+        y = G(x) + 2 - back * Math.max(0, G(x) - backY(x) - 2);
+        s = s0 * (1 - 0.35 * back);
+      }
+      const b = nextBox(role, x, y, s);
+      if (b[0] < (def.afloat ? shoreX + 20 : 2) || b[2] > W - 4 || !roomFor(b, ANIMALS) || !trunksFree(b)) continue;
+      const back = behind(b, ANIMALS);
+      const body = def.afloat
+        ? st.place(role, `spare-${role}-${k}`, x, y, s, 0.03 + (0.72 - s) * 0.6)
+        : stand(role, `spare-${role}-${k}`, x, y, s, 0, 1, role === 'shore' && x < shoreX + 30 ? false : undefined);
+      if (body) bankSpares.push({ y, body, back });
+      if (body) k = tick(role);
+    }
+  };
+  onBank('shore', 0.7, turfX - 20, shoreX + 70);
+  onBank('walker', 0.6, 20, shoreX - 30);
+  onBank('critter', 0.95, 8, shoreX - 12);
+  onBank('crawler', 0.85, 8, shoreX - 6);
+  out = layered(out, bankAt, bankSpares);
 
   out += bedLife;
 
@@ -407,5 +524,16 @@ export function lake(st: Stage): string {
 
   out += st.place('flyer', 'fly1', 430 + r.range(-60, 60), 74 + r.range(-12, 12), 0.55, 0.04, { chance: 0.9, rot: r.range(-26, -6), flip: false });
   out += st.place('flyer', 'fly2', 235 + r.range(-35, 35), 112 + r.range(-14, 14), 0.36, 0.3, { chance: 0.6, rot: r.range(-22, 14) });
+  // flyers recorded nearby that the two slots could not take
+  for (let i = 0, k = spent('flyer'); i < 60 && k < 3 && st.waiting('flyer'); i++) {
+    const x = spare.range(60, W - 60);
+    const y = spare.range(40, 136);
+    const s = spare.range(0.36, 0.58);
+    const b = nextBox('flyer', x, y, s);
+    if (b[1] < 6 || b[3] > HZ - 8 || !clear(b, ['flyer'])) continue;
+    const body = st.place('flyer', `spare-fly-${k}`, x, y, s, 0.04 + (0.58 - s) * 1.2, { rot: spare.range(-22, 10) });
+    out += body;
+    if (body) k = tick('flyer');
+  }
   return out;
 }

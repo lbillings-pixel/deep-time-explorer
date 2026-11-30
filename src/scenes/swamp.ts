@@ -4,6 +4,7 @@
 // trees, a fallen log, animals, foreground.
 
 import { ell, lighten, line, mix, moving, n, path } from './draw';
+import type { Role } from './part';
 import { PARTS } from './parts';
 import { H, type Stage, W, groundShadow, sky } from './stage';
 
@@ -90,11 +91,62 @@ export function swamp(st: Stage): string {
   // ---- a very large animal wades at the far shore, where the view runs between the islands
   const gx = (ax + bx) / 2 + 18;
   out += st.place('giant', 'giant', gx, HZ + 4, 0.29, 0.46, { chance: 0.6 });
+
+  // ---- room for animals recorded near the place that the slots of a role could not take: up to three more of it.
+  // Only while one waits (Stage.waiting), and with randomness of its own, so a picture with nothing recorded nearby is
+  // unchanged. Each role's spares come after its own slots.
+  const spare = st.rng('spare');
+  // At most three spares of a role in all, wherever they stand.
+  const count = new Map<Role, number>();
+  const spent = (role: Role) => count.get(role) ?? 0;
+  const tick = (role: Role) => {
+    count.set(role, spent(role) + 1);
+    return spent(role);
+  };
+  type Box = [number, number, number, number];
+  const boxOf = (d: { w: number; h: number; anchor: 'base' | 'center' }, x: number, y: number, s: number): Box =>
+    d.anchor === 'base' ? [x - (d.w * s) / 2, y - d.h * s, x + (d.w * s) / 2, y] : [x - (d.w * s) / 2, y - (d.h * s) / 2, x + (d.w * s) / 2, y + (d.h * s) / 2];
+  const nextBox = (role: Role, x: number, y: number, s: number) => boxOf(PARTS[st.peek(role)!.id]!, x, y, s);
+  const crowd = new Set<Role>(['giant', 'walker', 'critter', 'crawler', 'shore', 'flyer']);
+  // A spare may stand in front of a farther animal if it hides no more than that one's lower half; otherwise, and always
+  // in the air and afloat, it keeps clear of the others.
+  const room = (b: Box, clear = false) =>
+    !st.placed.some((q) => {
+      if (!crowd.has(q.role)) return false;
+      const k = boxOf(q, q.x, q.y, q.s);
+      return b[0] < k[2] + 4 && b[2] > k[0] - 4 && b[1] < k[3] && b[3] > k[1] && (clear || k[3] > b[3] - 12 || b[1] < (k[1] + k[3]) / 2);
+    });
+  // How much of a spare standing at `y` the plants nearer than it would hide. A plant fills about the middle two thirds
+  // of its width; the drawn sizes are those of its widest part.
+  const hidden = (b: Box, y: number) =>
+    st.placed
+      .filter((q) => (q.role === 'canopy' || q.role === 'understory' || q.role === 'ground') && q.y > y)
+      .map((q): Box => [q.x - (q.w * q.s) / 3, q.y - q.h * q.s, q.x + (q.w * q.s) / 3, q.y])
+      .reduce((sum, k) => sum + Math.max(0, Math.min(b[2], k[2]) - Math.max(b[0], k[0])) * Math.max(0, Math.min(b[3], k[3]) - Math.max(b[1], k[1])), 0) /
+    ((b[2] - b[0]) * (b[3] - b[1]));
+  // On the far shore, behind the islands. Placed last, when every plant in front of it is known, and drawn in the
+  // layer before the islands; it keeps out from behind trees and plants that would hide much of it.
+  const farShore = (role: Role) => {
+    let g = '';
+    for (let i = 0, k = spent(role); i < 60 && k < 3 && st.waiting(role); i++) {
+      const x = spare.range(40, W - 40);
+      const b = nextBox(role, x, HZ + 4, 0.29);
+      if (!room(b) || hidden(b, HZ + 4) > 0.3) continue;
+      const body = st.place(role, `spare-far-${role}-${k}`, x, HZ + 4, 0.29, 0.46);
+      g += body;
+      if (body) k = tick(role);
+    }
+    return g;
+  };
+  const farAt = out.length;
   out += island('ia', ax, 336, 92, 0.42, 0.46, 3);
+  const iaAt = out.length;
   out += island('ib', bx, 354, 118, 0.28, 0.62, 4);
+  const islandAt = out.length;
 
   out += st.place('floating', 'f0', 540 + r.range(-30, 30), 396, 0.9, 0.12);
   out += st.place('floating', 'f1', 470 + r.range(-30, 30), 372, 0.7, 0.2);
+  const waterAt = out.length;
 
   // ---- near banks: a broad one on the left, a small one on the right
   const topL = `C110,${n(by - 10)} 240,${n(by + 8)} 330,${n(by + 30)}C400,${n(by + 42)} 465,${n(by + 50)} 512,${n(by + 60)}`;
@@ -161,10 +213,98 @@ export function swamp(st: Stage): string {
   if (shore && PARTS[shore.id]?.afloat) out += st.place('shore', 'shore', sx + 80, Math.min(by + 46, 462), 0.92, 0, { chance: 0.9 });
   else out += st.place('shore', 'shore', sx, leftY(sx) + 5, 0.9, 0, { chance: 0.9, flip: false });
 
+  // ---- spares on the near banks: on the broad left one, or (if small enough) on the right one, a little nearer than
+  // the bank's edge or at it
+  const onBank = (role: Role, s0: number, rightToo: boolean) => {
+    for (let i = 0, k = spent(role); i < 60 && k < 3 && st.waiting(role); i++) {
+      const right = rightToo && spare.chance(0.3);
+      const x = right ? spare.range(690, W - 20) : spare.range(20, 500);
+      const off = spare.range(0, 14);
+      const y = (right ? rightY(x) : leftY(x)) + 5 + off;
+      const s = s0 * (1 + off * 0.008);
+      const b = nextBox(role, x, y, s);
+      if (b[0] < 2 || b[2] > (right ? W - 2 : 520) || (right && b[0] < 672) || y > H - 32 || !room(b)) continue;
+      const body = st.place(role, `spare-${role}-${k}`, x, y, s, 0);
+      if (body) out += groundShadow(st, x, y, (b[2] - b[0]) * 0.3, shadow) + body;
+      if (body) k = tick(role);
+    }
+  };
+  onBank('walker', 0.8, false);
+  // on either bank (the right one facing the water), or afloat in the open water between and beyond them: drawn
+  // behind the banks, clear of the other animals, and not mostly hidden by the plants in front
+  let afloatSpare = '';
+  for (let i = 0, k = spent('shore'); i < 60 && k < 3 && st.waiting('shore'); i++) {
+    const def = PARTS[st.peek('shore')!.id]!;
+    const right = spare.chance(0.4);
+    let x: number, y: number, s: number;
+    if (def.afloat) {
+      y = spare.range(HZ + 72, Math.min(by + 46, 462));
+      s = (0.92 * (y - HZ)) / (Math.min(by + 46, 462) - HZ);
+      x = spare.range(60, 640);
+    } else {
+      x = right ? spare.range(690, W - 20) : spare.range(20, 520);
+      const off = spare.range(0, 14);
+      y = (right ? rightY(x) : leftY(x)) + 5 + off;
+      s = 0.9 * (1 + off * 0.008);
+    }
+    const b = nextBox('shore', x, y, s);
+    // afloat: on open water, and not under the large lily pads drawn next
+    const wet = !def.afloat || (y < leftY(b[0]) - 3 && (b[2] < 646 || y < rightY(b[2]) - 3) && (b[2] < 500 || b[0] > 700 || b[3] < 395));
+    const onRight = !def.afloat && right;
+    if (b[0] < (onRight ? 672 : 2) || b[2] > (def.afloat || onRight ? W - 2 : 540) || y > H - 32 || !wet) continue;
+    if (def.afloat ? !room(b, true) || hidden(b, y) > 0.4 : !room(b)) continue;
+    const body = st.place('shore', `spare-shore-${k}`, x, y, s, def.afloat ? (0.92 - s) * 0.5 : 0, { flip: onRight ? true : undefined });
+    if (def.afloat) afloatSpare += body;
+    else out += body;
+    if (body) k = tick('shore');
+  }
+  onBank('critter', 0.85, true);
+  onBank('crawler', 0.9, true);
+  // Very large animals, and walkers and animals of the shore still without room, stand on the open shore of an island
+  // in front of its trees, drawn just after that island and not mostly hidden by what stands in front; very large
+  // animals and walkers then on the far shore behind the islands.
+  let isleA = '';
+  let isleB = '';
+  const onIslands = (role: Role) => {
+    for (let i = 0, k = spent(role); i < 60 && k < 3 && st.waiting(role); i++) {
+      const onA = spare.chance(0.5);
+      const [cx, cy, half, depth, s] = onA ? [ax, 336, 92, 0.42, role === 'giant' ? 0.34 : 0.4] : [bx, 354, 118, 0.28, role === 'giant' ? 0.42 : 0.5];
+      const w = half * (1.3 - level * 0.55);
+      const x = cx + spare.range(-0.7, 0.7) * w;
+      const y = cy + 2;
+      const b = nextBox(role, x, y, s);
+      if (b[0] < cx - w * 0.95 || b[2] > cx + w * 0.95 || !room(b) || hidden(b, y) > 0.3) continue;
+      const body = st.place(role, `spare-isle-${role}-${k}`, x, y, s, depth);
+      if (onA) isleA += body;
+      else isleB += body;
+      if (body) k = tick(role);
+    }
+  };
+  onIslands('giant');
+  const far = farShore('giant');
+  onIslands('walker');
+  onIslands('shore');
+  const far2 = farShore('walker');
+  if (afloatSpare) out = out.slice(0, waterAt) + afloatSpare + out.slice(waterAt);
+  if (isleB) out = out.slice(0, islandAt) + isleB + out.slice(islandAt);
+  if (isleA) out = out.slice(0, iaAt) + isleA + out.slice(iaAt);
+  if (far || far2) out = out.slice(0, farAt) + far + far2 + out.slice(farAt);
+
   out += st.place('floating', 'f2', 600 + r.range(-20, 20), 418, 1.2, 0.03);
 
   out += st.place('flyer', 'fly2', 330 + r.range(-50, 50), 232 + r.range(-20, 20), 0.42, 0.3, { chance: 0.6, rot: r.range(-25, 25) });
   out += st.place('flyer', 'fly1', 520 + r.range(-45, 45), 178 + r.range(-25, 25), 0.95, 0, { chance: 0.9, rot: r.range(-28, -8), flip: false });
+  // flyers recorded nearby that the two slots could not take
+  for (let i = 0, k = spent('flyer'); i < 60 && k < 3 && st.waiting('flyer'); i++) {
+    const x = spare.range(60, W - 60);
+    const y = spare.range(50, 230);
+    const s = spare.range(0.4, 0.75);
+    const b = nextBox('flyer', x, y, s);
+    if (b[1] < 6 || b[3] > HZ - 30 || !room(b, true)) continue;
+    const body = st.place('flyer', `spare-fly-${k}`, x, y, s, (0.75 - s) * 0.8, { rot: spare.range(-24, 10) });
+    out += body;
+    if (body) k = tick('flyer');
+  }
 
   // ---- dark foreground plants frame the view
   out += st.place('ground', 'fg1', 30, H + 12, 1.9, 0, { dark: 0.4 });
