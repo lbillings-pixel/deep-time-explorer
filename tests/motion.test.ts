@@ -63,6 +63,26 @@ describe('motion in the layered scenes', () => {
     for (const [squash, seconds] of beats) expect(squash < 0.75 ? seconds < 0.5 : seconds > 1).toBe(true);
   });
 
+  it('sways each reflection on a lake in step with its plant', () => {
+    let seen = 0;
+    for (const html of pages('lake', ['Jurassic', 'Neogene'])) {
+      const glass = /<div class="glass" style="opacity:[\d.]+">(.*?)<\/div>/.exec(html);
+      if (!glass) continue;
+      const plants = html.replace(glass[0], '');
+      for (const m of glass[1]!.matchAll(/class="sp k-sway"[^>]*--a:(-?[\d.]+)deg;(--t:[\d.]+s;--d:-?[\d.]+s)"/g)) {
+        seen++;
+        // The plant above it has the same clock, and leans the other way on the page, by less: the reflection is squashed.
+        const plant = new RegExp(`class="sp k-sway"[^>]*--a:(-?[\\d.]+)deg;${m[2]}"`).exec(plants);
+        expect(plant).not.toBeNull();
+        const [mine, its] = [Number(m[1]), Number(plant![1])];
+        expect(mine).toBeLessThan(0);
+        expect(-mine).toBeGreaterThan(its);
+        expect(-mine).toBeLessThan(its * 1.6);
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+  });
+
   it('cuts a shoal or swarm into its individuals, each turning on its own', () => {
     const sea = pages('shelf-sea', ['Ordovician', 'Cambrian']).join('') + pages('deep-sea', ['Ordovician', 'Silurian']).join('');
     const groups = [...sea.matchAll(/<div class="grp k-(?:cross|hover)"[^>]*>(.*?)<\/div>/g)].map((m) => m[1]!);

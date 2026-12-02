@@ -8,7 +8,8 @@
 // tilt, stretch or fade a whole layer. A device's graphics chip does that
 // without redrawing anything.
 //
-// What moves is decided here, by a part's role: plants sway, animals on land
+// What moves is decided here, by a part's role: plants sway (and so do their
+// reflections on a lake), animals on land
 // breathe and shift their weight, small crawlers creep to and fro, swimmers and
 // flyers cross the frame. A swimmer or flyer also has a gait as it goes: wings
 // beat or soar, a tail beats, a jellyfish pulses. A part drawn as a group (a
@@ -172,27 +173,61 @@ function topLevel(body: string): string[] {
   return out;
 }
 
-/** One plant or animal as a small picture of its own, sized and placed to sit exactly where the composition drew it. */
-function sprite(el: string, p: Placed, st: Stage, under: string): string {
+/** The frame of a part's layer: left, right, top, bottom, with room to spare around the drawing. */
+function frame(p: Placed): [number, number, number, number] {
   const pad = 1.16;
   const hw = (p.w * p.s * pad) / 2 + 2;
   const up = p.anchor === 'base' ? p.h * p.s * pad + 2 : (p.h * p.s * pad) / 2 + 2;
   const down = p.anchor === 'base' ? p.h * p.s * 0.16 + 3 : up;
-  let [x0, x1, y0, y1] = [p.x - hw, p.x + hw, p.y - up, p.y + down];
   if (p.rot) {
     const reach = Math.hypot(hw, Math.max(up, down));
-    [x0, x1, y0, y1] = [p.x - reach, p.x + reach, p.y - reach, p.y + reach];
+    return [p.x - reach, p.x + reach, p.y - reach, p.y + reach];
   }
+  return [p.x - hw, p.x + hw, p.y - up, p.y + down];
+}
+
+/** A plant's sway: degrees it leans each way, seconds for one lean, and its start. A gust travels across the picture, so neighbours lean nearly together. */
+const swayOf = (p: Placed, r: Rng) => ({ lean: (LEAN[p.role] ?? 1) * r.range(0.75, 1.25), t: f(r.range(4.5, 7.5)), d: f(-(p.x / W) * 4 - r.range(0, 1.2)) });
+
+const moveRng = (p: Placed, st: Stage) => makeRng(subSeed(st.p.seed, `move-${p.index}`));
+
+/**
+ * A swaying plant's reflection as a layer of its own, leaning in step with the plant.
+ * `open` is the group that turns a drawing upside down on the water: a point at height y lands at `y0 - k * y`.
+ * A lean of the same reach at the top needs a steeper angle in a squashed reflection, and the opposite sign.
+ */
+function reflected(el: string, p: Placed, st: Stage, open: string, y0: number, k: number): string {
+  const [x0, x1, top, bottom] = frame(p);
+  const [ya, yb] = [y0 - k * bottom, y0 - k * top];
+  const [bw, bh] = [x1 - x0, yb - ya];
+  const sway = swayOf(p, moveRng(p, st));
+  const lean = (-Math.atan(Math.tan((sway.lean * Math.PI) / 180) / k) * 180) / Math.PI;
+  const style = [
+    `left:${pct(x0, W)}`,
+    `top:${pct(ya, H)}`,
+    `width:${pct(bw, W)}`,
+    `height:${pct(bh, H)}`,
+    `transform-origin:${pct(p.x - x0, bw)} ${pct(y0 - k * p.y - ya, bh)}`,
+    `--a:${f(lean)}deg`,
+    `--t:${sway.t}s`,
+    `--d:${sway.d}s`,
+  ];
+  return `<svg class="sp k-sway" viewBox="${f(x0)} ${f(ya)} ${f(bw)} ${f(bh)}" style="${style.join(';')}" aria-hidden="true">${open}${el}</g></svg>`;
+}
+
+/** One plant or animal as a small picture of its own, sized and placed to sit exactly where the composition drew it. */
+function sprite(el: string, p: Placed, st: Stage, under: string): string {
+  const [x0, x1, y0, y1] = frame(p);
   const [bw, bh] = [x1 - x0, y1 - y0];
   const style = [`left:${pct(x0, W)}`, `top:${pct(y0, H)}`, `width:${pct(bw, W)}`, `height:${pct(bh, H)}`];
   const motion = motionOf(p, st);
-  const r = makeRng(subSeed(st.p.seed, `move-${p.index}`));
+  const r = moveRng(p, st);
   if (motion === 'sway' || motion === 'idle' || motion === 'bob' || motion === 'crawl') {
     style.push(`transform-origin:${pct(p.x - x0, bw)} ${pct(p.y - y0, bh)}`);
   }
   if (motion === 'sway') {
-    // A gust travels across the picture, so neighbours lean nearly together.
-    style.push(`--a:${f((LEAN[p.role] ?? 1) * r.range(0.75, 1.25))}deg`, `--t:${f(r.range(4.5, 7.5))}s`, `--d:${f(-(p.x / W) * 4 - r.range(0, 1.2))}s`);
+    const sway = swayOf(p, r);
+    style.push(`--a:${f(sway.lean)}deg`, `--t:${sway.t}s`, `--d:${sway.d}s`);
   } else if (motion === 'idle') {
     // Two movements at once, each with its own rhythm so the pair never visibly repeats:
     // the body swells with each breath, and now and then the animal shifts its weight.
@@ -271,6 +306,41 @@ function belt(content: string): string {
 /** One to three plain ellipses or circles: a ground shadow. */
 const SMALL = /^(<(ellipse|circle) [^>]*\/>){1,3}$/;
 
+/** A drawing turned upside down on water, as lake.ts makes it: moved down, flipped and squashed, and faint. */
+const GLASS = /^<g transform="translate\(0 (-?[\d.]+)\) scale\(1 -([\d.]+)\)" opacity="([\d.]+)">/;
+
+/**
+ * A reflection that holds swaying plants, as layers: the still ground between them, and each
+ * swaying plant on a layer that leans with the plant above it. All of them sit in one frame
+ * that carries the faintness, so that where two overlap the reflection is no darker than before.
+ * Null for anything else.
+ */
+function glass(el: string, st: Stage): string | null {
+  const m = GLASS.exec(el);
+  if (!m) return null;
+  const open = `<g transform="translate(0 ${m[1]}) scale(1 -${m[2]})">`;
+  const layers: string[] = [];
+  let still = '';
+  let swaying = false;
+  const flush = () => {
+    if (still) layers.push(full(open + still + '</g>'));
+    still = '';
+  };
+  for (const kid of topLevel(el.slice(m[0].length, el.lastIndexOf('</g>')))) {
+    const part = /^<g data-p="(\d+)"/.exec(kid);
+    const placed = part ? st.placed[Number(part[1])] : undefined;
+    if (placed && motionOf(placed, st) === 'sway') {
+      flush();
+      layers.push(reflected(kid, placed, st, open, Number(m[1]), Number(m[2])));
+      swaying = true;
+    } else {
+      still += kid;
+    }
+  }
+  flush();
+  return swaying ? `<div class="glass" style="opacity:${m[3]}">${layers.join('')}</div>` : null;
+}
+
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /**
@@ -299,7 +369,13 @@ export function layered(body: string, st: Stage, mirror: boolean, label: string,
       flush();
       layers.push(kind[1] === 'clouds' ? belt(el) : full(el, `m-${kind[1]}`));
     } else {
-      still += el;
+      const mirrored = glass(el, st);
+      if (mirrored) {
+        flush();
+        layers.push(mirrored);
+      } else {
+        still += el;
+      }
     }
   }
   flush();
@@ -312,7 +388,7 @@ export function layered(body: string, st: Stage, mirror: boolean, label: string,
  * a boulder-sized picture in memory, not a scene-sized one.
  */
 export function fitLayers(stack: Element): void {
-  for (const svg of stack.querySelectorAll<SVGSVGElement>('.world > svg.lay')) {
+  for (const svg of stack.querySelectorAll<SVGSVGElement>('.world > svg.lay, .glass > svg.lay')) {
     if (svg.classList.length > 1) continue; // a moving layer keeps its full size
     const box = svg.getBBox();
     if (box.width === 0 || box.height === 0) continue; // only definitions, such as gradients

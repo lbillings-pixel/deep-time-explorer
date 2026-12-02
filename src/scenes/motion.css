@@ -33,6 +33,13 @@
   pointer-events: none;
 }
 
+/* A reflection on a lake: one faint frame holding the still ground and a layer for each swaying plant. */
+.stack .glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .stack svg.lay {
   inset: 0;
   width: 100%;
